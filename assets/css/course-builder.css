@@ -4,6 +4,151 @@
     max-width: 1360px !important;
 }
 
+.wpa-course-transfer-tools,
+.wpa-bulk-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 12px 0;
+}
+
+.wpa-course-transfer-tools [role="status"] {
+    flex: 1 1 280px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.wpa-course-transfer-tools [role="status"].is-error {
+    color: #8a2424;
+}
+
+.wpa-table-scroll-hint {
+    display: none;
+}
+
+.wpa-course-export-menu {
+    position: relative;
+}
+
+.wpa-course-export-menu summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid #646970;
+    border-radius: 6px;
+    background: #fff;
+    color: #550015;
+    cursor: pointer;
+    list-style: none;
+}
+
+.wpa-course-export-menu summary::-webkit-details-marker {
+    display: none;
+}
+
+.wpa-course-export-menu summary:hover {
+    background: #f7eef0;
+}
+
+.wpa-course-export-menu[open] > div {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 2;
+    display: grid;
+    min-width: 120px;
+    padding: 4px;
+    border: 1px solid #646970;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.wpa-course-export-menu[open] a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+}
+
+.wpa-course-export-menu[open] a:hover {
+    background: #f7eef0;
+}
+
+.wpa-course-export-menu summary:focus-visible {
+    outline: 2px solid var(--wpa-primary, #550015);
+    outline-offset: 2px;
+}
+
+.wpa-lesson-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.wpa-lesson-select:hover {
+    background: #f6f7f9;
+}
+
+.wpa-lesson-select:active {
+    background: #eceef1;
+}
+
+.wpa-lesson-select input {
+    accent-color: #550015;
+}
+
+.wpa-lesson-select input:focus-visible {
+    outline: 2px solid #550015;
+    outline-offset: 2px;
+}
+
+.wpa-bulk-material-list {
+    display: grid;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+}
+
+.wpa-bulk-material-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.wpa-bulk-material-list li span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.wpa-course-transfer-tools .wpa-btn:disabled,
+.wpa-bulk-toolbar .wpa-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.wpa-modal-panel a:focus-visible,
+.wpa-modal-panel button:focus-visible,
+.wpa-modal-panel input:focus-visible,
+.wpa-modal-panel select:focus-visible,
+.wpa-modal-panel textarea:focus-visible {
+    outline: 2px solid var(--wpa-primary, #550015);
+    outline-offset: 2px;
+}
+
+.wpa-modal-panel button:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
 .wpa-builder-loading {
     padding: 48px;
     text-align: center;
@@ -421,6 +566,17 @@
             overflow-wrap: anywhere;
         }
 
+        .wpa-course-transfer-tools,
+        .wpa-bulk-toolbar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .wpa-course-transfer-tools > .wpa-btn,
+        .wpa-bulk-toolbar > .wpa-btn {
+            min-height: 44px;
+        }
+
         .wpa-builder-tab,
         .wpa-modal-panel .wpa-btn,
         .wpa-action-row .wpa-btn {
@@ -430,5 +586,14 @@
 
     .wpa-pricing-cards {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 782px) {
+    .wpa-table-scroll-hint {
+        display: block;
+        margin: 6px 0;
+        color: #343a40;
+        font-size: 13px;
     }
 }
