@@ -80,9 +80,9 @@ class AccessManager
                 }
             }
 
-            // Step 3: Determine Pricing
-            if ($this->isResourceFree($courseId)) {
-                return true; // Guests (user_id 0) can access free content
+            // Step 3: Determine Pricing / Public Course Access
+            if ($this->isResourceFree($courseId) || get_post_meta($courseId, '_wp_academy_public_course', true) === '1') {
+                return true; // Guests (user_id 0) can access free or public courses
             }
 
             // Paid content: Guests denied

@@ -12,6 +12,8 @@ namespace WPAcademy\Content;
 class CoursePostType
 {
     public const SLUG = 'wp_academy_course';
+    public const TAXONOMY_CATEGORY = 'wp_academy_course_category';
+    public const TAXONOMY_TAG = 'wp_academy_course_tag';
 
     /**
      * Register the Course post type.
@@ -63,5 +65,52 @@ class CoursePostType
         ];
 
         register_post_type(self::SLUG, $args);
+
+        if (function_exists('register_taxonomy')) {
+            $taxonomyCaps = [
+                'manage_terms' => 'edit_academy_courses',
+                'edit_terms'   => 'edit_academy_courses',
+                'delete_terms' => 'edit_others_academy_courses',
+                'assign_terms' => 'edit_academy_courses',
+            ];
+
+            register_taxonomy(self::TAXONOMY_CATEGORY, [self::SLUG], [
+                'labels'            => [
+                    'name'          => __('Course Categories', 'wp-academy-core'),
+                    'singular_name' => __('Course Category', 'wp-academy-core'),
+                    'search_items'  => __('Search Categories', 'wp-academy-core'),
+                    'all_items'     => __('All Categories', 'wp-academy-core'),
+                    'add_new_item'  => __('Add New Category', 'wp-academy-core'),
+                    'new_item_name' => __('New Category Name', 'wp-academy-core'),
+                    'menu_name'     => __('Categories', 'wp-academy-core'),
+                ],
+                'hierarchical'      => true,
+                'public'            => true,
+                'show_ui'           => true,
+                'show_admin_column' => true,
+                'show_in_rest'      => true,
+                'rewrite'           => ['slug' => 'course-category'],
+                'capabilities'      => $taxonomyCaps,
+            ]);
+
+            register_taxonomy(self::TAXONOMY_TAG, [self::SLUG], [
+                'labels'            => [
+                    'name'          => __('Course Tags', 'wp-academy-core'),
+                    'singular_name' => __('Course Tag', 'wp-academy-core'),
+                    'search_items'  => __('Search Tags', 'wp-academy-core'),
+                    'all_items'     => __('All Tags', 'wp-academy-core'),
+                    'add_new_item'  => __('Add New Tag', 'wp-academy-core'),
+                    'new_item_name' => __('New Tag Name', 'wp-academy-core'),
+                    'menu_name'     => __('Tags', 'wp-academy-core'),
+                ],
+                'hierarchical'      => false,
+                'public'            => true,
+                'show_ui'           => true,
+                'show_admin_column' => false,
+                'show_in_rest'      => true,
+                'rewrite'           => ['slug' => 'course-tag'],
+                'capabilities'      => $taxonomyCaps,
+            ]);
+        }
     }
 }

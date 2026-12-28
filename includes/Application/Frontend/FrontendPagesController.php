@@ -301,6 +301,46 @@ class FrontendPagesController
         }
 
         $author = $post ? get_userdata((int) $post->post_author) : false;
+        $salePrice = (float) get_post_meta($courseId, '_wp_academy_sale_price', true);
+        $difficulty = (string) get_post_meta($courseId, '_wp_academy_difficulty_level', true);
+        $difficultyLabels = [
+            'all'          => __('All Levels', 'wp-academy-core'),
+            'beginner'     => __('Beginner', 'wp-academy-core'),
+            'intermediate' => __('Intermediate', 'wp-academy-core'),
+            'expert'       => __('Expert', 'wp-academy-core'),
+        ];
+        $lines = static function (string $metaKey) use ($courseId): array {
+            $raw = (string) get_post_meta($courseId, $metaKey, true);
+            if (trim($raw) === '') {
+                return [];
+            }
+            return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $raw) ?: [])));
+        };
+        $categories = [];
+        $tags = [];
+        if (function_exists('wp_get_object_terms')) {
+            $catTerms = wp_get_object_terms($courseId, \WPAcademy\Content\CoursePostType::TAXONOMY_CATEGORY, ['fields' => 'names']);
+            if (is_array($catTerms)) {
+                $categories = array_values(array_map('strval', $catTerms));
+            }
+            $tagTerms = wp_get_object_terms($courseId, \WPAcademy\Content\CoursePostType::TAXONOMY_TAG, ['fields' => 'names']);
+            if (is_array($tagTerms)) {
+                $tags = array_values(array_map('strval', $tagTerms));
+            }
+        }
+        $courseAttachments = [];
+        $rawAttachments = get_post_meta($courseId, '_wp_academy_course_attachments', true);
+        if (is_array($rawAttachments) && $hasAccess) {
+            foreach (array_unique(array_map('absint', $rawAttachments)) as $attId) {
+                $attUrl = $attId > 0 && function_exists('wp_get_attachment_url') ? (wp_get_attachment_url($attId) ?: '') : '';
+                if ($attUrl !== '') {
+                    $courseAttachments[] = [
+                        'title' => (string) get_the_title($attId),
+                        'url'   => $attUrl,
+                    ];
+                }
+            }
+        }
 
         return [
             'course_id'      => $courseId,
@@ -314,12 +354,23 @@ class FrontendPagesController
                 (int) get_post_meta($courseId, '_wp_academy_preview_video_attachment_id', true)
             ),
             'instructor'     => $author ? $author->display_name : '',
+            'difficulty_label' => $difficultyLabels[$difficulty] ?? '',
+            'duration_hours'   => max(0, (int) get_post_meta($courseId, '_wp_academy_duration_hours', true)),
+            'duration_minutes' => max(0, min(59, (int) get_post_meta($courseId, '_wp_academy_duration_minutes', true))),
+            'what_will_learn'  => $lines('_wp_academy_what_will_learn'),
+            'target_audience'  => $lines('_wp_academy_target_audience'),
+            'materials_included' => $lines('_wp_academy_materials_included'),
+            'requirements'     => $lines('_wp_academy_requirements'),
+            'categories'       => $categories,
+            'tags'             => $tags,
+            'attachments'      => $courseAttachments,
             'curriculum'     => $curriculum,
             'section_count'  => count($sections),
             'lesson_count'   => $totalLessons,
             'quiz_count'     => count($quizzesBySection),
             'pricing_mode'   => $pricingMode,
             'price'          => $price,
+            'sale_price'     => $salePrice,
             'currency'       => $currency,
             'cert_enabled'   => $certEnabled,
             'prereq_id'      => $prereqCourseId,

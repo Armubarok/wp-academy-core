@@ -15,10 +15,14 @@ $ctx = $GLOBALS['wpa_frontend_ctx'] ?? [];
 $title = (string) ($ctx['title'] ?? get_the_title());
 $pricingMode = (string) ($ctx['pricing_mode'] ?? 'paid');
 $price = (float) ($ctx['price'] ?? 0);
+$salePrice = (float) ($ctx['sale_price'] ?? 0);
 $currency = (string) ($ctx['currency'] ?? 'USD');
 $isFree = $pricingMode === 'free' || $price <= 0;
+$hasSale = !$isFree && $salePrice > 0 && $salePrice < $price;
 $hasAccess = !empty($ctx['has_access']) || !empty($ctx['is_enrolled']);
-$priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number_format($price, 2);
+$priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number_format($hasSale ? $salePrice : $price, 2);
+$durationHours = (int) ($ctx['duration_hours'] ?? 0);
+$durationMinutes = (int) ($ctx['duration_minutes'] ?? 0);
 ?><!DOCTYPE html>
 <html <?php language_attributes(); ?>>
 <head>
@@ -60,6 +64,12 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                         <?php if (!empty($ctx['instructor'])): ?>
                             <span><?php echo esc_html(sprintf(__('Instructor: %s', 'wp-academy-core'), (string) $ctx['instructor'])); ?></span>
                         <?php endif; ?>
+                        <?php if (!empty($ctx['difficulty_label'])): ?>
+                            <span><?php echo esc_html((string) $ctx['difficulty_label']); ?></span>
+                        <?php endif; ?>
+                        <?php if ($durationHours > 0 || $durationMinutes > 0): ?>
+                            <span><?php echo esc_html(trim(($durationHours > 0 ? $durationHours . 'h ' : '') . ($durationMinutes > 0 ? $durationMinutes . 'm' : ''))); ?></span>
+                        <?php endif; ?>
                         <span><?php echo esc_html(sprintf(__('%d topics', 'wp-academy-core'), (int) ($ctx['section_count'] ?? 0))); ?></span>
                         <span><?php echo esc_html(sprintf(__('%d lessons', 'wp-academy-core'), (int) ($ctx['lesson_count'] ?? 0))); ?></span>
                         <?php if (!empty($ctx['quiz_count'])): ?>
@@ -90,6 +100,38 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                         ?>
                     </div>
                 </section>
+
+                <?php
+                $metaLists = [
+                    ['what_will_learn', __('What Will I Learn?', 'wp-academy-core')],
+                    ['target_audience', __('Target Audience', 'wp-academy-core')],
+                    ['materials_included', __('Materials Included', 'wp-academy-core')],
+                    ['requirements', __('Requirements & Instructions', 'wp-academy-core')],
+                ];
+                foreach ($metaLists as $pair):
+                    $items = $ctx[$pair[0]] ?? [];
+                    if (!empty($items)): ?>
+                        <section class="wpa-surface-section">
+                            <h2><?php echo esc_html($pair[1]); ?></h2>
+                            <ul class="wpa-includes-list">
+                                <?php foreach ($items as $item): ?>
+                                    <li><?php echo esc_html((string) $item); ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </section>
+                    <?php endif;
+                endforeach;
+
+                if (!empty($ctx['attachments'])): ?>
+                    <section class="wpa-surface-section">
+                        <h2><?php esc_html_e('Course Attachments', 'wp-academy-core'); ?></h2>
+                        <ul class="wpa-includes-list">
+                            <?php foreach ($ctx['attachments'] as $att): ?>
+                                <li><a href="<?php echo esc_url((string) $att['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html((string) $att['title']); ?></a></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </section>
+                <?php endif; ?>
 
                 <section class="wpa-surface-section">
                     <div class="wpa-section-head">
@@ -170,7 +212,12 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                         </details>
                     <?php endif; ?>
                     <div class="wpa-enroll-body">
-                        <div class="wpa-price-display"><?php echo esc_html($priceLabel); ?></div>
+                        <div class="wpa-price-display">
+                            <?php echo esc_html($priceLabel); ?>
+                            <?php if ($hasSale): ?>
+                                <del class="wpa-muted" style="font-size:15px;font-weight:400;margin-left:8px;"><?php echo esc_html($currency . ' ' . number_format($price, 2)); ?></del>
+                            <?php endif; ?>
+                        </div>
 
                         <?php if ($hasAccess): ?>
                             <a href="<?php echo esc_url((string) $ctx['learn_url']); ?>" class="wpa-btn wpa-btn-block"><?php esc_html_e('Continue Learning', 'wp-academy-core'); ?></a>
@@ -196,6 +243,16 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                                 <li><?php esc_html_e('Certificate of completion', 'wp-academy-core'); ?></li>
                             <?php endif; ?>
                         </ul>
+                        <?php if (!empty($ctx['categories']) || !empty($ctx['tags'])): ?>
+                            <div style="margin-top:14px;font-size:13px;" class="wpa-muted">
+                                <?php if (!empty($ctx['categories'])): ?>
+                                    <div><strong><?php esc_html_e('Categories:', 'wp-academy-core'); ?></strong> <?php echo esc_html(implode(', ', $ctx['categories'])); ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($ctx['tags'])): ?>
+                                    <div><strong><?php esc_html_e('Tags:', 'wp-academy-core'); ?></strong> <?php echo esc_html(implode(', ', $ctx['tags'])); ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </aside>
