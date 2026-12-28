@@ -318,6 +318,50 @@
     margin-bottom: 16px;
 }
 
+.wpa-side-card-title {
+    margin: 0 0 10px 0;
+    font-size: 15px;
+    color: #18181b;
+}
+
+.wpa-thumb-help {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    color: #5f6672;
+}
+
+.wpa-thumb-empty {
+    width: 100%;
+    max-width: 280px;
+    aspect-ratio: 16 / 9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px dashed #646970;
+    border-radius: 8px;
+    background: #f6f7f9;
+    color: #5f6672;
+    font-size: 13px;
+}
+
+.wpa-thumb-error {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    color: #8a2424;
+    overflow-wrap: anywhere;
+}
+
+.wpa-course-thumb-card .wpa-btn-secondary {
+    border-color: #646970;
+}
+
+.wpa-course-thumb-card .wpa-btn-secondary:active {
+    background: #eceef1;
+}
+
 .wpa-checklist {
     list-style: none;
     margin: 10px 0 0 0;
@@ -496,6 +540,7 @@
 .wpa-thumb-preview {
     width: 100%;
     max-width: 280px;
+    height: auto;
     aspect-ratio: 16 / 9;
     object-fit: cover;
     border-radius: 8px;
@@ -595,5 +640,9 @@
         margin: 6px 0;
         color: #343a40;
         font-size: 13px;
+    }
+
+    .wpa-course-thumb-card .wpa-btn {
+        min-height: 44px;
     }
 }

@@ -68,7 +68,42 @@ class StudentLearningPathway
     public function init(): void
     {
         add_action('wp_enqueue_scripts', [$this, 'enqueueScripts']);
+        add_action('admin_post_wpa_download_lesson_material', [$this, 'downloadLessonMaterial']);
+        add_action('admin_post_nopriv_wpa_download_lesson_material', [$this, 'downloadLessonMaterial']);
         add_shortcode('wp_academy_learning_pathway', [$this, 'renderShortcode']);
+    }
+
+    public function downloadLessonMaterial(): void
+    {
+        if (!is_user_logged_in()) {
+            auth_redirect();
+        }
+
+        $lessonId = isset($_GET['lesson_id']) ? absint($_GET['lesson_id']) : 0;
+        $attachmentId = isset($_GET['attachment_id']) ? absint($_GET['attachment_id']) : 0;
+        $userId = get_current_user_id();
+        $materialIds = get_post_meta($lessonId, '_wp_academy_material_attachment_ids', true);
+        if ($lessonId <= 0 || $attachmentId <= 0 || !is_array($materialIds)
+            || !in_array($attachmentId, array_map('absint', $materialIds), true)
+            || !$this->accessManager->canAccessLesson($userId, $lessonId)
+        ) {
+            wp_die(esc_html__('You do not have access to this lesson material.', 'wp-academy-core'), '', ['response' => 403]);
+        }
+
+        $filePath = get_attached_file($attachmentId);
+        if (!is_string($filePath) || !is_file($filePath) || !is_readable($filePath)) {
+            wp_die(esc_html__('This lesson material is not available for download.', 'wp-academy-core'), '', ['response' => 404]);
+        }
+
+        $mimeType = (string) get_post_mime_type($attachmentId);
+        $fileName = sanitize_file_name(wp_basename($filePath));
+        nocache_headers();
+        header('Content-Type: ' . ($mimeType !== '' ? $mimeType : 'application/octet-stream'));
+        header('Content-Disposition: attachment; filename="' . $fileName . '"');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Length: ' . (string) filesize($filePath));
+        readfile($filePath);
+        exit;
     }
 
     public function enqueueScripts(): void
@@ -473,6 +508,23 @@ class StudentLearningPathway
             $html .= '</div>';
         }
         $html .= wp_kses_post($lesson->getContent());
+        $materialIds = get_post_meta($lessonId, '_wp_academy_material_attachment_ids', true);
+        if (is_array($materialIds) && $materialIds !== []) {
+            $html .= '<section class="wpa-lesson-materials" aria-labelledby="wpa-lesson-materials-title">';
+            $html .= '<h3 id="wpa-lesson-materials-title">' . esc_html__('Lesson materials', 'wp-academy-core') . '</h3><ul>';
+            foreach (array_unique(array_map('absint', $materialIds)) as $attachmentId) {
+                if ($attachmentId <= 0 || get_post_type($attachmentId) !== 'attachment') {
+                    continue;
+                }
+                $downloadUrl = add_query_arg([
+                    'action' => 'wpa_download_lesson_material',
+                    'lesson_id' => $lessonId,
+                    'attachment_id' => $attachmentId,
+                ], admin_url('admin-post.php'));
+                $html .= '<li><a href="' . esc_url($downloadUrl) . '">' . esc_html(get_the_title($attachmentId) ?: wp_basename((string) get_attached_file($attachmentId))) . '</a></li>';
+            }
+            $html .= '</ul></section>';
+        }
         $html .= '</div>'; // End Body
 
         $html .= '<div class="wpa-lesson-nav">';

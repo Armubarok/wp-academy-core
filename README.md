@@ -28,6 +28,15 @@ A modular Learning Management System (LMS) plugin for WordPress built around PSR
 - Zoom meetings and Google Calendar events are created, updated, and removed with their topic. Only the learner join URL is stored for display; provider host/start URLs are not exposed to learners.
 - Schema migration `014` runs automatically on plugin upgrade; no deactivation/reactivation is required.
 
+## Course Builder Productivity
+
+- Course Manager supports duplicating a course, importing a curriculum as a new draft, and exporting a curriculum as JSON or CSV. Duplicates receive new course, topic, lesson, quiz, question, and answer IDs; enrollment, purchase, progress, completion, issued-certificate, WooCommerce product, and external meeting data are not copied.
+- Topic duplication copies its lessons, quizzes, questions, answers, media references, and order into a new topic. It does not create or copy Zoom or Google Meet events.
+- Curriculum files use the `wp-academy-curriculum` format at schema version `1`. JSON stores nested course/topic/lesson/quiz data. CSV uses `course`, `topic`, `lesson`, and `quiz` rows; nested quiz questions and lesson materials are JSON-encoded in their respective CSV columns.
+- Imports are limited to 5 MB, 100 topics, 500 combined lessons and quizzes, 100 questions per quiz, and 20 answer options per question. Each import creates a draft course with draft lessons and quizzes, and never overwrites the currently open course.
+- Media is represented by URL, not an attachment ID, so files can move between sites. During import, URLs are matched to local Media Library attachments; unavailable references are skipped and reported. Certificate templates and external meeting sessions are not part of a curriculum file.
+- In the builder, select up to 100 lessons to append up to 20 Media Library files to each lesson, replace the video source for all selected lessons, or do both. Learner material links pass through a login and lesson-access check. This does not change the public-access behavior of files that WordPress stores in a publicly served uploads directory.
+
 ## Shortcodes & Endpoints
 
 - `[wp_academy_student_dashboard]`: student dashboard (courses, quiz results, certificates, purchase history).

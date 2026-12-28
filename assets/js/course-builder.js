@@ -10,13 +10,13 @@
         activeTab: 'curriculum',
         data: null,
         modal: null,
-        modalFocusReturn: null
+        modalFocusReturn: null,
+        selectedLessonIds: [],
+        thumbError: '',
+        thumbLoadFailed: false
     };
 
     var root = document.getElementById('wpa-course-builder-root');
-    if (!root) {
-        return;
-    }
 
     function esc(str) {
         return String(str == null ? '' : str)
@@ -64,17 +64,129 @@
         });
     }
 
+    function appendManagerLink(container, url, label) {
+        var link = document.createElement('a');
+        link.href = url;
+        link.textContent = label;
+        link.className = 'wpa-btn wpa-btn-primary wpa-btn-sm';
+        container.appendChild(document.createTextNode(' '));
+        container.appendChild(link);
+    }
+
+    function initCourseManager() {
+        var importButton = document.getElementById('wpa-import-curriculum');
+        var fileInput = document.getElementById('wpa-curriculum-file');
+        var status = document.getElementById('wpa-course-import-status');
+        if (!importButton || !fileInput || !status) return;
+
+        importButton.addEventListener('click', function () { fileInput.click(); });
+        fileInput.addEventListener('change', function () {
+            if (!fileInput.files || !fileInput.files.length) return;
+            var formData = new FormData();
+            formData.append('action', 'wpa_builder_import_curriculum');
+            formData.append('nonce', wpaBuilder.nonce);
+            formData.append('curriculum_file', fileInput.files[0]);
+            importButton.disabled = true;
+            status.classList.remove('is-error');
+            status.textContent = 'Importing curriculum...';
+            fetch(wpaBuilder.ajax_url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: formData
+            }).then(function (response) {
+                return response.json();
+            }).then(function (result) {
+                if (!result.success) {
+                    throw new Error((result.data && result.data.message) ? result.data.message : 'Import failed.');
+                }
+                status.textContent = 'Draft course created: ' + result.data.title + '. ';
+                if (result.data.warnings && result.data.warnings.length) {
+                    status.appendChild(document.createTextNode(result.data.warnings.join(' ')));
+                    status.appendChild(document.createTextNode(' '));
+                }
+                appendManagerLink(status, result.data.edit_url, 'Open draft');
+                fileInput.value = '';
+            }).catch(function (error) {
+                status.textContent = error.message;
+                status.classList.add('is-error');
+            }).finally(function () {
+                importButton.disabled = false;
+                fileInput.value = '';
+            });
+        });
+
+        document.querySelectorAll('[data-duplicate-course]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                button.disabled = true;
+                status.classList.remove('is-error');
+                status.textContent = 'Duplicating course...';
+                ajax('wpa_builder_duplicate_course', { course_id: button.getAttribute('data-duplicate-course') })
+                    .then(function (data) {
+                        status.classList.remove('is-error');
+                        status.textContent = 'Draft course created: ' + data.title + '. ';
+                        if (data.warnings && data.warnings.length) {
+                            status.appendChild(document.createTextNode(data.warnings.join(' ') + ' '));
+                        }
+                        appendManagerLink(status, data.edit_url, 'Open draft');
+                    }).catch(function (error) {
+                        status.textContent = error.message;
+                        status.classList.add('is-error');
+                    }).finally(function () {
+                        button.disabled = false;
+                    });
+            });
+        });
+    }
+
+    if (wpaBuilder.is_manager) {
+        initCourseManager();
+    }
+    if (!root) {
+        return;
+    }
+
     function loadCourse() {
         root.innerHTML = '<div class="wpa-builder-loading">Loading Course Builder...</div>';
         ajax('wpa_builder_load', { course_id: state.courseId })
             .then(function (data) {
                 state.data = data;
                 state.courseId = data.course.id;
+                state.thumbError = '';
+                state.thumbLoadFailed = false;
                 render();
             })
             .catch(function (err) {
                 root.innerHTML = '<div class="wpa-inline-notice wpa-notice-error">' + esc(err.message) + '</div>';
             });
+    }
+
+    function syncCourseFieldsFromDom() {
+        if (!state.data || !state.data.course) return;
+        var c = state.data.course;
+        var titleEl = document.getElementById('wpa-b-title');
+        if (titleEl) c.title = titleEl.value;
+        var descEl = document.getElementById('wpa-b-desc');
+        if (descEl) c.description = descEl.value;
+        var excerptEl = document.getElementById('wpa-b-excerpt');
+        if (excerptEl) c.excerpt = excerptEl.value;
+        var videoProviderEl = document.getElementById('wpa-b-preview-video-provider');
+        if (videoProviderEl) c.preview_video_provider = videoProviderEl.value;
+        var videoUrlEl = document.getElementById('wpa-b-preview-video-url');
+        if (videoUrlEl) c.preview_video_url = videoUrlEl.value;
+        var videoAttEl = document.getElementById('wpa-b-preview-video-attachment-id');
+        if (videoAttEl) c.preview_video_attachment_id = parseInt(videoAttEl.value || '0', 10);
+        var certEnEl = document.getElementById('wpa-b-cert-en');
+        if (certEnEl) c.cert_enabled = certEnEl.checked;
+        var certTplEl = document.getElementById('wpa-b-cert-tpl');
+        if (certTplEl) c.cert_template_id = parseInt(certTplEl.value || '0', 10);
+        var prereqEnEl = document.getElementById('wpa-b-prereq-en');
+        if (prereqEnEl) c.prereq_enabled = prereqEnEl.checked;
+        var prereqIdEl = document.getElementById('wpa-b-prereq-id');
+        if (prereqIdEl) c.prereq_course_id = parseInt(prereqIdEl.value || '0', 10);
+        var priceEl = document.getElementById('wpa-b-price');
+        if (priceEl) c.price = parseFloat(priceEl.value || '0');
+        var selectedPricing = document.querySelector('input[name="wpa_b_pmode"]:checked');
+        if (selectedPricing) c.pricing_mode = selectedPricing.value;
     }
 
     function collectCourseFields(overrideStatus) {
@@ -119,6 +231,8 @@
             .then(function (data) {
                 state.data = data;
                 state.courseId = data.course.id;
+                state.thumbError = '';
+                state.thumbLoadFailed = false;
                 if (window.history && window.history.replaceState) {
                     window.history.replaceState(null, '', wpaBuilder.builder_url + '&course_id=' + state.courseId);
                 }
@@ -192,6 +306,21 @@
             questions: []
         };
         state.modal = { type: 'quiz', sectionId: sectionId, quiz: clone };
+        renderModal();
+    }
+
+    function openBulkMaterialsModal() {
+        if (!state.selectedLessonIds.length) {
+            toast('Select one or more lessons first.', true);
+            return;
+        }
+        state.modal = {
+            type: 'bulk_materials',
+            lessonIds: state.selectedLessonIds.slice(),
+            attachmentIds: [],
+            replaceVideo: false,
+            video: { provider: '', url: '', attachment_id: 0 }
+        };
         renderModal();
     }
 
@@ -402,6 +531,24 @@
             html += '</div>';
             html += '</div>';
             html += '<div class="wpa-modal-foot"><button type="button" class="wpa-btn wpa-btn-secondary" data-close-modal>Cancel</button><button type="button" class="wpa-btn wpa-btn-primary" id="wpa-m-save-quiz">Save Quiz</button></div>';
+        } else if (state.modal.type === 'bulk_materials') {
+            var bulk = state.modal;
+            html += '<div class="wpa-modal-head"><h2 id="wpa-modal-title">Update selected lessons</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
+            html += '<div class="wpa-modal-body">';
+            html += '<p>Changes apply to ' + bulk.lessonIds.length + ' selected lessons.</p>';
+            html += '<div class="wpa-field"><strong>Add material files</strong><p class="description">Selected files are appended to each lesson.</p>';
+            html += '<button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-m-pick-materials">Choose files</button>';
+            html += '<ul class="wpa-bulk-material-list">';
+            bulk.attachmentIds.forEach(function (attachment) {
+                html += '<li><span>' + esc(attachment.title) + '</span><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-remove-material="' + attachment.id + '">Remove</button></li>';
+            });
+            html += '</ul></div>';
+            html += '<div class="wpa-field"><label><input type="checkbox" id="wpa-m-bulk-replace-video"' + (bulk.replaceVideo ? ' checked' : '') + '> Replace video on selected lessons</label></div>';
+            html += '<div id="wpa-m-bulk-video-wrap"' + (bulk.replaceVideo ? '' : ' hidden') + '>';
+            html += videoSourceControls('wpa-m-bulk-video', bulk.video.provider, bulk.video.url, bulk.video.attachment_id);
+            html += '</div>';
+            html += '</div>';
+            html += '<div class="wpa-modal-foot"><button type="button" class="wpa-btn wpa-btn-secondary" data-close-modal>Cancel</button><button type="button" class="wpa-btn wpa-btn-primary" id="wpa-m-save-bulk">Update Lessons</button></div>';
         }
 
         html += '</div>';
@@ -577,6 +724,75 @@
                     toast('Quiz saved.', false);
                 }).catch(function (err) { toast(err.message, true); });
             });
+        } else if (state.modal.type === 'bulk_materials') {
+            var bulkState = state.modal;
+            bindVideoSourceControls(backdrop, 'wpa-m-bulk-video', bulkState.video, 'provider', 'url', 'attachment_id', renderModal);
+            var replaceVideoCheckbox = document.getElementById('wpa-m-bulk-replace-video');
+            var bulkVideoWrap = document.getElementById('wpa-m-bulk-video-wrap');
+            replaceVideoCheckbox.addEventListener('change', function () {
+                bulkState.replaceVideo = replaceVideoCheckbox.checked;
+                bulkVideoWrap.hidden = !bulkState.replaceVideo;
+            });
+            document.getElementById('wpa-m-pick-materials').addEventListener('click', function () {
+                if (typeof wp === 'undefined' || !wp.media) {
+                    toast('The WordPress Media Library is unavailable.', true);
+                    return;
+                }
+                var frame = wp.media({
+                    title: 'Select lesson materials',
+                    button: { text: 'Add to selected lessons' },
+                    multiple: true
+                });
+                frame.on('select', function () {
+                    frame.state().get('selection').each(function (item) {
+                        var selected = item.toJSON();
+                        if (!selected.id || bulkState.attachmentIds.some(function (attachment) { return attachment.id === selected.id; })) return;
+                        bulkState.attachmentIds.push({
+                            id: selected.id,
+                            title: selected.title || selected.filename || ('Attachment ' + selected.id)
+                        });
+                    });
+                    renderModal();
+                });
+                frame.open();
+            });
+            backdrop.querySelectorAll('[data-remove-material]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var id = parseInt(button.getAttribute('data-remove-material'), 10);
+                    bulkState.attachmentIds = bulkState.attachmentIds.filter(function (attachment) { return attachment.id !== id; });
+                    renderModal();
+                });
+            });
+            document.getElementById('wpa-m-save-bulk').addEventListener('click', function () {
+                var saveButton = document.getElementById('wpa-m-save-bulk');
+                if (!bulkState.attachmentIds.length && !bulkState.replaceVideo) {
+                    toast('Choose files to add or enable video replacement.', true);
+                    return;
+                }
+                if (bulkState.replaceVideo && !bulkState.video.provider) {
+                    toast('Choose a video source to replace the selected lessons.', true);
+                    return;
+                }
+                saveButton.disabled = true;
+                ajax('wpa_builder_bulk_update_lessons', {
+                    course_id: state.courseId,
+                    lesson_ids: bulkState.lessonIds,
+                    attachment_ids: bulkState.attachmentIds.map(function (attachment) { return attachment.id; }),
+                    replace_video: bulkState.replaceVideo ? 1 : 0,
+                    video_provider: bulkState.video.provider,
+                    video_url: bulkState.video.url,
+                    video_attachment_id: bulkState.video.attachment_id
+                }).then(function (data) {
+                    state.data = data;
+                    state.selectedLessonIds = [];
+                    closeModal();
+                    render();
+                    toast('Selected lessons updated.', false);
+                }).catch(function (err) {
+                    toast(err.message, true);
+                    saveButton.disabled = false;
+                });
+            });
         }
     }
 
@@ -585,9 +801,16 @@
         var c = d.course;
         var totalLessons = 0;
         var totalQuizzes = 0;
+        var availableLessonIds = [];
         d.sections.forEach(function (s) {
+            (s.lessons || []).forEach(function (lesson) {
+                availableLessonIds.push(lesson.id);
+            });
             totalLessons += (s.lessons || []).length;
             totalQuizzes += (s.quizzes || []).length;
+        });
+        state.selectedLessonIds = state.selectedLessonIds.filter(function (id) {
+            return availableLessonIds.indexOf(id) !== -1;
         });
 
         var html = '<div class="wpa-builder-topbar">';
@@ -615,6 +838,10 @@
         html += '</div>';
 
         if (state.activeTab === 'curriculum') {
+            if (totalLessons > 0) {
+                html += '<div class="wpa-bulk-toolbar"><span>Select lessons to add material files or replace their video.</span>';
+                html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" id="wpa-bulk-materials" disabled>Update selected lessons</button></div>';
+            }
             if (!d.sections.length) {
                 html += '<div class="wpa-panel"><div class="wpa-empty-state"><p>No topics yet. Add your first topic to organize lessons and quizzes.</p><button type="button" class="wpa-btn wpa-btn-primary" id="wpa-b-add-topic" style="margin-top:10px;">+ Add New Topic</button></div></div>';
             } else {
@@ -626,12 +853,14 @@
                     if (idx > 0) html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-move-sec="' + idx + ':-1" title="Move up">&uarr;</button>';
                     if (idx < d.sections.length - 1) html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-move-sec="' + idx + ':1" title="Move down">&darr;</button>';
                     html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-edit-sec="' + sec.id + '">Edit</button>';
+                    html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-duplicate-sec="' + sec.id + '">Duplicate topic</button>';
                     html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-del-sec="' + sec.id + '" style="color:#b32d2e;">Delete</button>';
                     html += '</div></div>';
                     html += '<div class="wpa-topic-body">';
                     (sec.lessons || []).forEach(function (lesson) {
                         html += '<div class="wpa-curriculum-item">';
-                        html += '<div class="wpa-curriculum-item-left"><span class="wpa-type-tag">Lesson</span><strong>' + esc(lesson.title) + '</strong>';
+                        html += '<div class="wpa-curriculum-item-left"><label class="wpa-lesson-select"><input type="checkbox" data-select-lesson="' + lesson.id + '"' + (state.selectedLessonIds.indexOf(lesson.id) !== -1 ? ' checked' : '') + ' aria-label="Select ' + esc(lesson.title) + '"><span>Select</span></label><span class="wpa-type-tag">Lesson</span><strong>' + esc(lesson.title) + '</strong>';
+                        if (lesson.materials && lesson.materials.length) html += '<span class="wpa-status-label wpa-status-muted">' + lesson.materials.length + ' materials</span>';
                         if (lesson.pricing_mode === 'free') html += '<span class="wpa-status-label wpa-status-ok">Free Preview</span>';
                         if (lesson.status === 'draft') html += '<span class="wpa-status-label wpa-status-muted">Draft</span>';
                         html += '</div>';
@@ -655,11 +884,6 @@
             html += '<div class="wpa-panel"><div class="wpa-panel-content wpa-form-stack">';
             html += '<div class="wpa-field"><label for="wpa-b-desc">Course Description</label><textarea id="wpa-b-desc" rows="6">' + esc(c.description) + '</textarea></div>';
             html += '<div class="wpa-field"><label for="wpa-b-excerpt">Short Summary</label><textarea id="wpa-b-excerpt" rows="2">' + esc(c.excerpt) + '</textarea></div>';
-            html += '<div class="wpa-field"><label>Featured Image</label>';
-            if (c.thumbnail_url) html += '<img src="' + esc(c.thumbnail_url) + '" alt="" class="wpa-thumb-preview">';
-            html += '<div class="wpa-action-row"><button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-b-pick-thumb">' + (c.thumbnail_url ? 'Change Image' : 'Select Image') + '</button>';
-            if (c.thumbnail_id) html += '<button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-b-clear-thumb">Remove</button>';
-            html += '</div></div>';
             html += videoSourceControls('wpa-b-preview', c.preview_video_provider || '', c.preview_video_url || '', c.preview_video_attachment_id || 0);
             html += '<div class="wpa-field"><label><input type="checkbox" id="wpa-b-cert-en"' + (c.cert_enabled ? ' checked' : '') + '> Enable Certificate Issuance</label></div>';
             html += '<div class="wpa-field"><label for="wpa-b-cert-tpl">Certificate Template</label><select id="wpa-b-cert-tpl"><option value="0">Select template</option>';
@@ -719,7 +943,25 @@
 
         // Right summary sidebar
         html += '<aside>';
-        html += '<div class="wpa-builder-side-card"><h3 style="margin:0 0 10px 0; font-size:15px;">Course Summary</h3>';
+        html += '<div class="wpa-builder-side-card wpa-course-thumb-card">';
+        html += '<h3 class="wpa-side-card-title">Course Featured Image</h3>';
+        html += '<p class="wpa-thumb-help">Displayed on course cards and the course overview page.</p>';
+        if (c.thumbnail_url && !state.thumbLoadFailed) {
+            var thumbAlt = c.title ? ('Featured image for ' + c.title) : 'Course featured image preview';
+            html += '<img src="' + esc(c.thumbnail_url) + '" alt="' + esc(thumbAlt) + '" class="wpa-thumb-preview" width="280" height="158" id="wpa-b-thumb-img">';
+        } else {
+            html += '<div class="wpa-thumb-empty">' + esc((state.thumbLoadFailed || c.thumbnail_id) ? 'Image preview unavailable.' : 'No featured image selected.') + '</div>';
+        }
+        if (state.thumbError) {
+            html += '<p class="wpa-thumb-error" role="alert">' + esc(state.thumbError) + '</p>';
+        }
+        html += '<div class="wpa-action-row">';
+        html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" id="wpa-b-pick-thumb">' + (c.thumbnail_id ? 'Change Image' : 'Select Image') + '</button>';
+        if (c.thumbnail_id) {
+            html += '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" id="wpa-b-clear-thumb">Remove</button>';
+        }
+        html += '</div></div>';
+        html += '<div class="wpa-builder-side-card"><h3 class="wpa-side-card-title">Course Summary</h3>';
         html += '<ul class="wpa-checklist">';
         html += '<li class="' + (c.title ? 'is-done' : '') + '">' + (c.title ? 'Ready:' : 'Missing:') + ' Course title</li>';
         html += '<li class="' + (c.thumbnail_id ? 'is-done' : '') + '">' + (c.thumbnail_id ? 'Ready:' : 'Optional:') + ' Featured image</li>';
@@ -741,7 +983,7 @@
         document.getElementById('wpa-b-publish').addEventListener('click', function () { saveCourse('publish'); });
         root.querySelectorAll('[data-tab]').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                state.data.course.title = document.getElementById('wpa-b-title').value;
+                syncCourseFieldsFromDom();
                 state.activeTab = btn.getAttribute('data-tab');
                 render();
             });
@@ -749,6 +991,23 @@
 
         var addTopicBtn = document.getElementById('wpa-b-add-topic');
         if (addTopicBtn) addTopicBtn.addEventListener('click', function () { openTopicModal(null); });
+        var bulkMaterialsBtn = document.getElementById('wpa-bulk-materials');
+        if (bulkMaterialsBtn) {
+            bulkMaterialsBtn.disabled = state.selectedLessonIds.length === 0;
+            root.querySelectorAll('[data-select-lesson]').forEach(function (checkbox) {
+                checkbox.addEventListener('change', function () {
+                    var lessonId = parseInt(checkbox.getAttribute('data-select-lesson'), 10);
+                    state.selectedLessonIds = checkbox.checked
+                        ? state.selectedLessonIds.concat([lessonId])
+                        : state.selectedLessonIds.filter(function (id) { return id !== lessonId; });
+                    bulkMaterialsBtn.disabled = state.selectedLessonIds.length === 0;
+                    bulkMaterialsBtn.textContent = state.selectedLessonIds.length
+                        ? 'Update ' + state.selectedLessonIds.length + ' selected lessons'
+                        : 'Update selected lessons';
+                });
+            });
+            bulkMaterialsBtn.addEventListener('click', openBulkMaterialsModal);
+        }
 
         root.querySelectorAll('[data-edit-sec]').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -763,6 +1022,24 @@
                 ajax('wpa_builder_delete_section', { course_id: state.courseId, section_id: b.getAttribute('data-del-sec') })
                     .then(function (data) { state.data = data; render(); toast('Topic deleted.', false); })
                     .catch(function (err) { toast(err.message, true); });
+            });
+        });
+        root.querySelectorAll('[data-duplicate-sec]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                b.disabled = true;
+                ajax('wpa_builder_duplicate_section', {
+                    course_id: state.courseId,
+                    section_id: b.getAttribute('data-duplicate-sec')
+                }).then(function (data) {
+                    state.data = data;
+                    render();
+                    toast(data.warnings && data.warnings.length
+                        ? 'Topic duplicated. ' + data.warnings.join(' ')
+                        : 'Topic duplicated.', false);
+                }).catch(function (err) {
+                    toast(err.message, true);
+                    b.disabled = false;
+                });
             });
         });
         root.querySelectorAll('[data-move-sec]').forEach(function (b) {
@@ -833,15 +1110,53 @@
             });
         }
 
+        var thumbImg = document.getElementById('wpa-b-thumb-img');
+        if (thumbImg) {
+            thumbImg.addEventListener('error', function () {
+                syncCourseFieldsFromDom();
+                state.thumbLoadFailed = true;
+                state.thumbError = 'Image preview could not be loaded. Choose another image or remove it.';
+                render();
+            });
+        }
         var pickThumbBtn = document.getElementById('wpa-b-pick-thumb');
-        if (pickThumbBtn && typeof wp !== 'undefined' && wp.media) {
+        if (pickThumbBtn) {
             pickThumbBtn.addEventListener('click', function () {
-                var frame = wp.media({ title: 'Select Course Thumbnail', button: { text: 'Use Image' }, multiple: false });
+                if (typeof wp === 'undefined' || !wp.media) {
+                    syncCourseFieldsFromDom();
+                    state.thumbError = 'The WordPress Media Library is unavailable.';
+                    toast(state.thumbError, true);
+                    render();
+                    var retryPickBtn = document.getElementById('wpa-b-pick-thumb');
+                    if (retryPickBtn) retryPickBtn.focus();
+                    return;
+                }
+                var frame = wp.media({
+                    title: 'Select Course Featured Image',
+                    button: { text: 'Use Image' },
+                    library: { type: 'image' },
+                    multiple: false
+                });
                 frame.on('select', function () {
-                    var att = frame.state().get('selection').first().toJSON();
+                    var selection = frame.state().get('selection').first();
+                    var att = selection ? selection.toJSON() : null;
+                    var isImage = att && (att.type === 'image' || (typeof att.mime === 'string' && att.mime.indexOf('image/') === 0));
+                    syncCourseFieldsFromDom();
+                    if (!isImage) {
+                        state.thumbError = 'Select an image file from the Media Library.';
+                        toast(state.thumbError, true);
+                        render();
+                        var invalidPickBtn = document.getElementById('wpa-b-pick-thumb');
+                        if (invalidPickBtn) invalidPickBtn.focus();
+                        return;
+                    }
                     c.thumbnail_id = att.id;
                     c.thumbnail_url = (att.sizes && att.sizes.medium ? att.sizes.medium.url : att.url);
+                    state.thumbError = '';
+                    state.thumbLoadFailed = false;
                     render();
+                    var nextPickBtn = document.getElementById('wpa-b-pick-thumb');
+                    if (nextPickBtn) nextPickBtn.focus();
                 });
                 frame.open();
             });
@@ -849,15 +1164,21 @@
         var clearThumbBtn = document.getElementById('wpa-b-clear-thumb');
         if (clearThumbBtn) {
             clearThumbBtn.addEventListener('click', function () {
+                syncCourseFieldsFromDom();
                 c.thumbnail_id = 0;
                 c.thumbnail_url = '';
+                state.thumbError = '';
+                state.thumbLoadFailed = false;
                 render();
+                var nextPickBtn = document.getElementById('wpa-b-pick-thumb');
+                if (nextPickBtn) nextPickBtn.focus();
             });
         }
         bindVideoSourceControls(root, 'wpa-b-preview', c, 'preview_video_provider', 'preview_video_url', 'preview_video_attachment_id', render);
 
         root.querySelectorAll('input[name="wpa_b_pmode"]').forEach(function (r) {
             r.addEventListener('change', function () {
+                syncCourseFieldsFromDom();
                 c.pricing_mode = r.value;
                 render();
             });
@@ -891,7 +1212,10 @@
         if (e.key === 'Tab' && state.modal) {
             var dialog = document.querySelector('#wpa-builder-modal .wpa-modal-panel');
             if (!dialog) return;
-            var focusable = dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+            var candidates = dialog.querySelectorAll('a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+            var focusable = Array.prototype.filter.call(candidates, function (element) {
+                return element.getClientRects().length > 0;
+            });
             if (!focusable.length) return;
             var first = focusable[0];
             var last = focusable[focusable.length - 1];

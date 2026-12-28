@@ -11,6 +11,7 @@ namespace WPAcademy\Application\Admin;
 
 use WPAcademy\Application\Certificate\CertificateTemplateService;
 use WPAcademy\Application\Content\PricingValidator;
+use WPAcademy\Application\Course\CurriculumTransferService;
 use WPAcademy\Application\Enrollment\EnrollmentService;
 use WPAcademy\Application\Media\VideoMediaRenderer;
 use WPAcademy\Application\Quiz\QuestionOptionService;
@@ -35,6 +36,7 @@ class CourseBuilderAdmin
     private CertificateTemplateService $templateService;
     private EnrollmentService $enrollmentService;
     private PricingValidator $pricingValidator;
+    private CurriculumTransferService $curriculumTransferService;
     private ?MeetingProviderService $meetingProviderService;
 
     public function __construct(
@@ -55,6 +57,7 @@ class CourseBuilderAdmin
         $this->templateService = $templateService;
         $this->enrollmentService = $enrollmentService;
         $this->pricingValidator = new PricingValidator();
+        $this->curriculumTransferService = new CurriculumTransferService();
         $this->meetingProviderService = $meetingProviderService;
     }
 
@@ -69,6 +72,11 @@ class CourseBuilderAdmin
         add_action('wp_ajax_wpa_builder_load', [$this, 'ajaxLoadCourse']);
         add_action('wp_ajax_wpa_builder_save_course', [$this, 'ajaxSaveCourse']);
         add_action('wp_ajax_wpa_builder_delete_course', [$this, 'ajaxDeleteCourse']);
+        add_action('wp_ajax_wpa_builder_duplicate_course', [$this, 'ajaxDuplicateCourse']);
+        add_action('wp_ajax_wpa_builder_duplicate_section', [$this, 'ajaxDuplicateSection']);
+        add_action('wp_ajax_wpa_builder_bulk_update_lessons', [$this, 'ajaxBulkUpdateLessons']);
+        add_action('wp_ajax_wpa_builder_import_curriculum', [$this, 'ajaxImportCurriculum']);
+        add_action('wp_ajax_wpa_builder_export_curriculum', [$this, 'ajaxExportCurriculum']);
         add_action('wp_ajax_wpa_builder_save_section', [$this, 'ajaxSaveSection']);
         add_action('wp_ajax_wpa_builder_delete_section', [$this, 'ajaxDeleteSection']);
         add_action('wp_ajax_wpa_builder_reorder_sections', [$this, 'ajaxReorderSections']);
@@ -166,28 +174,30 @@ class CourseBuilderAdmin
 
         if ($isBuilder) {
             wp_enqueue_media();
-            wp_enqueue_style('wp-academy-course-builder', $baseUrl . 'assets/css/course-builder.css', ['wp-academy-admin-dashboard'], '2.1.0');
-            wp_enqueue_script('wp-academy-course-builder', $baseUrl . 'assets/js/course-builder.js', [], '2.1.0', true);
-            $courseId = isset($_GET['course_id']) ? absint($_GET['course_id']) : 0;
-            wp_localize_script('wp-academy-course-builder', 'wpaBuilder', [
-                'ajax_url'     => admin_url('admin-ajax.php'),
-                'nonce'        => wp_create_nonce(self::NONCE_ACTION),
-                'course_id'    => $courseId,
-                'courses_url'  => admin_url('admin.php?page=wp-academy-courses'),
-                'builder_url'  => admin_url('admin.php?page=wp-academy-course-builder'),
-                'student_url'  => admin_url('admin.php?page=wp-academy-student'),
-                'certs_url'    => admin_url('admin.php?page=wp-academy-certificates'),
-                'drip_global'  => (bool) get_option('wp_academy_enable_drip_content', false),
-                'prereq_global'=> (bool) get_option('wp_academy_enable_prerequisites', false),
-                'meetings_url' => admin_url('admin.php?page=wp-academy-meeting-integrations'),
-                'can_manage_meetings' => current_user_can('manage_academy_options'),
-                'timezone' => wp_timezone_string(),
-                'meeting_providers' => [
-                    'zoom' => $this->meetingProviderStatus('zoom'),
-                    'google' => $this->meetingProviderStatus('google'),
-                ],
-            ]);
         }
+
+        wp_enqueue_style('wp-academy-course-builder', $baseUrl . 'assets/css/course-builder.css', ['wp-academy-admin-dashboard'], '2.3.0');
+        wp_enqueue_script('wp-academy-course-builder', $baseUrl . 'assets/js/course-builder.js', [], '2.3.0', true);
+        $courseId = isset($_GET['course_id']) ? absint($_GET['course_id']) : 0;
+        wp_localize_script('wp-academy-course-builder', 'wpaBuilder', [
+            'ajax_url'     => admin_url('admin-ajax.php'),
+            'nonce'        => wp_create_nonce(self::NONCE_ACTION),
+            'course_id'    => $courseId,
+            'is_manager'   => $isList,
+            'courses_url'  => admin_url('admin.php?page=wp-academy-courses'),
+            'builder_url'  => admin_url('admin.php?page=wp-academy-course-builder'),
+            'student_url'  => admin_url('admin.php?page=wp-academy-student'),
+            'certs_url'    => admin_url('admin.php?page=wp-academy-certificates'),
+            'drip_global'  => (bool) get_option('wp_academy_enable_drip_content', false),
+            'prereq_global'=> (bool) get_option('wp_academy_enable_prerequisites', false),
+            'meetings_url' => admin_url('admin.php?page=wp-academy-meeting-integrations'),
+            'can_manage_meetings' => current_user_can('manage_academy_options'),
+            'timezone' => wp_timezone_string(),
+            'meeting_providers' => [
+                'zoom' => $this->meetingProviderStatus('zoom'),
+                'google' => $this->meetingProviderStatus('google'),
+            ],
+        ]);
     }
 
     /**
@@ -227,6 +237,12 @@ class CourseBuilderAdmin
 
         echo '<div class="wrap wpa-admin-wrap">';
         AdminLayout::renderHeader('wp-academy-courses', 'Courses', 'Create and organize courses with the visual Course Builder.', $actionHtml);
+        echo '<div class="wpa-course-transfer-tools">';
+        echo '<button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-import-curriculum">Import curriculum</button>';
+        echo '<span>JSON or CSV. Imports create a draft without changing existing courses.</span>';
+        echo '<input type="file" id="wpa-curriculum-file" accept=".json,.csv,application/json,text/csv" aria-label="Choose a JSON or CSV curriculum file" hidden>';
+        echo '<span id="wpa-course-import-status" role="status" aria-live="polite"></span>';
+        echo '</div>';
 
         echo '<form method="get" action="' . esc_url(admin_url('admin.php')) . '" class="wpa-filter-bar">';
         echo '<input type="hidden" name="page" value="wp-academy-courses">';
@@ -241,6 +257,7 @@ class CourseBuilderAdmin
             echo '<a href="' . esc_url(admin_url('admin.php?page=wp-academy-courses')) . '" class="wpa-btn wpa-btn-secondary">Reset</a>';
         }
         echo '</form>';
+        echo '<p class="wpa-table-scroll-hint">Swipe the course table horizontally to reach all columns and actions.</p>';
 
         if (empty($courses)) {
             echo '<div class="wpa-panel"><div class="wpa-empty-state">';
@@ -290,6 +307,11 @@ class CourseBuilderAdmin
             echo '<td>' . esc_html((string) $enrollCount) . '</td>';
             echo '<td><div class="wpa-action-row">';
             echo '<a href="' . esc_url($builderUrl) . '" class="wpa-btn wpa-btn-primary wpa-btn-sm">Edit in Builder</a>';
+            echo '<button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-duplicate-course="' . esc_attr((string) $cId) . '">Duplicate</button>';
+            echo '<details class="wpa-course-export-menu"><summary>Export curriculum</summary><div>';
+            echo '<a href="' . esc_url($this->curriculumExportUrl($cId, 'json')) . '">JSON</a>';
+            echo '<a href="' . esc_url($this->curriculumExportUrl($cId, 'csv')) . '">CSV</a>';
+            echo '</div></details>';
             if ($viewUrl) {
                 echo '<a href="' . esc_url($viewUrl) . '" target="_blank" rel="noopener noreferrer" class="wpa-btn wpa-btn-secondary wpa-btn-sm">View</a>';
             }
@@ -422,6 +444,7 @@ class CourseBuilderAdmin
                     'video_provider'  => (string) get_post_meta($lp->ID, '_wp_academy_video_provider', true),
                     'video_url'       => (string) get_post_meta($lp->ID, '_wp_academy_video_url', true),
                     'video_attachment_id' => (int) get_post_meta($lp->ID, '_wp_academy_video_attachment_id', true),
+                    'materials'       => $this->serializeLessonMaterials((int) $lp->ID),
                     'sort_order'      => (int) get_post_meta($lp->ID, '_wp_academy_sort_order', true) ?: 1,
                     'pricing_mode'    => get_post_meta($lp->ID, '_wp_academy_pricing_mode', true) ?: 'inherit',
                     'price'           => (float) get_post_meta($lp->ID, '_wp_academy_price', true),
@@ -479,6 +502,9 @@ class CourseBuilderAdmin
                 'featured_image_id' => $sec->getFeaturedImageId(),
                 'featured_image_url' => $sec->getFeaturedImageId() > 0
                     ? (wp_get_attachment_image_url($sec->getFeaturedImageId(), 'medium') ?: '')
+                    : '',
+                'featured_image_original_url' => $sec->getFeaturedImageId() > 0
+                    ? (wp_get_attachment_url($sec->getFeaturedImageId()) ?: '')
                     : '',
                 'preview_video_provider' => $sec->getPreviewVideoProvider(),
                 'preview_video_url' => $sec->getPreviewVideoUrl(),
@@ -554,6 +580,30 @@ class CourseBuilderAdmin
         ];
     }
 
+    /**
+     * @return array<int, array{id: int, title: string, mime_type: string}>
+     */
+    private function serializeLessonMaterials(int $lessonId): array
+    {
+        $attachmentIds = get_post_meta($lessonId, '_wp_academy_material_attachment_ids', true);
+        if (!is_array($attachmentIds)) {
+            return [];
+        }
+
+        $materials = [];
+        foreach (array_unique(array_map('absint', $attachmentIds)) as $attachmentId) {
+            if ($attachmentId <= 0 || get_post_type($attachmentId) !== 'attachment') {
+                continue;
+            }
+            $materials[] = [
+                'id' => $attachmentId,
+                'title' => (string) get_the_title($attachmentId),
+                'mime_type' => (string) get_post_mime_type($attachmentId),
+            ];
+        }
+        return $materials;
+    }
+
     public function ajaxLoadCourse(): void
     {
         $this->guardAjax();
@@ -579,6 +629,17 @@ class CourseBuilderAdmin
 
         try {
             $previewVideo = $this->readVideoSource('preview_video_provider', 'preview_video_url', 'preview_video_attachment_id');
+            $thumbInput = $_POST['thumbnail_id'] ?? 0;
+            if (!is_scalar($thumbInput)) {
+                throw new \InvalidArgumentException('Select a valid featured image.');
+            }
+            $thumbId = absint($thumbInput);
+            if ($thumbId > 0) {
+                $thumbMimeType = get_post_mime_type($thumbId);
+                if (!is_string($thumbMimeType) || strpos($thumbMimeType, 'image/') !== 0 || !current_user_can('edit_post', $thumbId)) {
+                    throw new \InvalidArgumentException('Select an image from the Media Library that you are allowed to use.');
+                }
+            }
         } catch (\InvalidArgumentException $e) {
             wp_send_json_error(['message' => $e->getMessage()], 400);
         }
@@ -610,7 +671,6 @@ class CourseBuilderAdmin
             $courseId = (int) $created;
         }
 
-        $thumbId = isset($_POST['thumbnail_id']) ? absint($_POST['thumbnail_id']) : 0;
         if ($thumbId > 0) {
             set_post_thumbnail($courseId, $thumbId);
         } else {
@@ -668,6 +728,237 @@ class CourseBuilderAdmin
 
         wp_trash_post($courseId);
         wp_send_json_success(['deleted' => true]);
+    }
+
+    public function ajaxDuplicateCourse(): void
+    {
+        $this->guardAjax();
+        $courseId = isset($_POST['course_id']) ? absint($_POST['course_id']) : 0;
+        $this->guardCourseOwnership($courseId);
+        $created = $this->emptyCreatedRecords();
+
+        try {
+            $source = get_post($courseId);
+            if (!$source) {
+                throw new \RuntimeException('Course not found.');
+            }
+            $payload = $this->buildCurriculumPayload($courseId);
+            $payload['course']['title'] = mb_substr($source->post_title . ' (Copy)', 0, 255);
+            $warnings = [];
+            $copyId = $this->createCourseFromCurriculum($payload, $created, $warnings, true);
+            foreach (['_wp_academy_certificate_enabled', '_wp_academy_certificate_template_id'] as $metaKey) {
+                $metaValue = get_post_meta($courseId, $metaKey, true);
+                if ($metaValue !== '') {
+                    update_post_meta($copyId, $metaKey, $metaValue);
+                }
+            }
+            wp_send_json_success([
+                'course_id' => $copyId,
+                'title' => get_the_title($copyId),
+                'edit_url' => admin_url('admin.php?page=wp-academy-course-builder&course_id=' . $copyId),
+                'warnings' => array_values(array_unique($warnings)),
+            ]);
+        } catch (\Throwable $e) {
+            $cleanupErrors = $this->rollbackCreatedRecords($created);
+            $message = $e->getMessage();
+            if ($cleanupErrors !== []) {
+                $message .= ' Cleanup was incomplete: ' . implode(' ', $cleanupErrors);
+            }
+            wp_send_json_error(['message' => $message], 400);
+        }
+    }
+
+    public function ajaxDuplicateSection(): void
+    {
+        $this->guardAjax();
+        $courseId = isset($_POST['course_id']) ? absint($_POST['course_id']) : 0;
+        $sectionId = isset($_POST['section_id']) ? absint($_POST['section_id']) : 0;
+        $this->guardCourseOwnership($courseId);
+        $created = $this->emptyCreatedRecords();
+
+        try {
+            $sections = $this->sectionService->getSectionsByCourse($courseId);
+            $sectionIndex = -1;
+            $maxSortOrder = 0;
+            foreach ($sections as $index => $section) {
+                $maxSortOrder = max($maxSortOrder, $section->getSortOrder());
+                if ($section->getId() === $sectionId) {
+                    $sectionIndex = $index;
+                }
+            }
+            if ($sectionIndex < 0) {
+                throw new \InvalidArgumentException('Topic does not belong to this course.');
+            }
+
+            $curriculum = $this->buildCurriculumPayload($courseId);
+            if (!isset($curriculum['sections'][$sectionIndex])) {
+                throw new \RuntimeException('Topic curriculum could not be loaded.');
+            }
+            $topic = $curriculum['sections'][$sectionIndex];
+            $topic['title'] = mb_substr($topic['title'] . ' (Copy)', 0, 255);
+            $topic['sort_order'] = $maxSortOrder + 1;
+            $warnings = [];
+            $this->createSectionFromCurriculum($courseId, $topic, $created, $warnings);
+            $data = $this->serializeCourse($courseId);
+            $data['warnings'] = array_values(array_unique($warnings));
+            wp_send_json_success($data);
+        } catch (\Throwable $e) {
+            $cleanupErrors = $this->rollbackCreatedRecords($created);
+            $message = $e->getMessage();
+            if ($cleanupErrors !== []) {
+                $message .= ' Cleanup was incomplete: ' . implode(' ', $cleanupErrors);
+            }
+            wp_send_json_error(['message' => $message], 400);
+        }
+    }
+
+    public function ajaxImportCurriculum(): void
+    {
+        $this->guardAjax();
+        $file = $_FILES['curriculum_file'] ?? null;
+        if (!is_array($file) || !isset($file['error'], $file['size'], $file['tmp_name'], $file['name'])
+            || !is_int($file['error']) || !is_int($file['size'])
+            || !is_string($file['tmp_name']) || !is_string($file['name'])
+        ) {
+            wp_send_json_error(['message' => 'Choose a JSON or CSV curriculum file.'], 400);
+        }
+        if ((int) $file['error'] !== UPLOAD_ERR_OK || (int) $file['size'] <= 0 || (int) $file['size'] > 5 * 1024 * 1024) {
+            wp_send_json_error(['message' => 'The curriculum file must be uploaded successfully and be 5 MB or smaller.'], 400);
+        }
+        if (!is_uploaded_file($file['tmp_name'])) {
+            wp_send_json_error(['message' => 'The uploaded curriculum file could not be verified.'], 400);
+        }
+        $format = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+        if (!in_array($format, ['json', 'csv'], true)) {
+            wp_send_json_error(['message' => 'Choose a JSON or CSV curriculum file.'], 400);
+        }
+        $contents = file_get_contents($file['tmp_name']);
+        if (!is_string($contents)) {
+            wp_send_json_error(['message' => 'The uploaded curriculum file could not be read.'], 400);
+        }
+
+        $created = $this->emptyCreatedRecords();
+        try {
+            $payload = $this->curriculumTransferService->decode($contents, $format);
+            $warnings = [];
+            $courseId = $this->createCourseFromCurriculum($payload, $created, $warnings);
+            wp_send_json_success([
+                'course_id' => $courseId,
+                'title' => get_the_title($courseId),
+                'edit_url' => admin_url('admin.php?page=wp-academy-course-builder&course_id=' . $courseId),
+                'warnings' => array_values(array_unique($warnings)),
+            ]);
+        } catch (\Throwable $e) {
+            $cleanupErrors = $this->rollbackCreatedRecords($created);
+            $message = $e->getMessage();
+            if ($cleanupErrors !== []) {
+                $message .= ' Cleanup was incomplete: ' . implode(' ', $cleanupErrors);
+            }
+            wp_send_json_error(['message' => $message], 400);
+        }
+    }
+
+    public function ajaxExportCurriculum(): void
+    {
+        $this->guardAjax();
+        $courseId = isset($_GET['course_id']) ? absint($_GET['course_id']) : 0;
+        $this->guardCourseOwnership($courseId);
+        $format = isset($_GET['format']) && is_string($_GET['format']) ? sanitize_key($_GET['format']) : '';
+        if (!in_array($format, ['json', 'csv'], true)) {
+            wp_die(esc_html__('Choose JSON or CSV format.', 'wp-academy-core'), '', ['response' => 400]);
+        }
+
+        try {
+            $payload = $this->buildCurriculumPayload($courseId);
+            $contents = $format === 'json'
+                ? $this->curriculumTransferService->encodeJson($payload)
+                : $this->curriculumTransferService->encodeCsv($payload);
+        } catch (\Throwable $e) {
+            wp_die(esc_html($e->getMessage()), '', ['response' => 400]);
+        }
+
+        $title = sanitize_title((string) get_the_title($courseId));
+        nocache_headers();
+        header('Content-Type: ' . ($format === 'json' ? 'application/json' : 'text/csv') . '; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . ($title !== '' ? $title : 'course') . '-curriculum.' . $format . '"');
+        header('X-Content-Type-Options: nosniff');
+        echo $contents;
+        exit;
+    }
+
+    public function ajaxBulkUpdateLessons(): void
+    {
+        $this->guardAjax();
+        $courseId = isset($_POST['course_id']) ? absint($_POST['course_id']) : 0;
+        $this->guardCourseOwnership($courseId);
+        $lessonIdsRaw = isset($_POST['lesson_ids']) ? wp_unslash($_POST['lesson_ids']) : [];
+        $lessonIds = is_array($lessonIdsRaw) ? array_values(array_unique(array_filter(array_map('absint', $lessonIdsRaw)))) : [];
+        if ($lessonIds === [] || count($lessonIds) > 100) {
+            wp_send_json_error(['message' => 'Select between 1 and 100 lessons.'], 400);
+        }
+
+        $attachmentIdsRaw = isset($_POST['attachment_ids']) ? wp_unslash($_POST['attachment_ids']) : [];
+        $attachmentIds = is_array($attachmentIdsRaw) ? array_values(array_unique(array_filter(array_map('absint', $attachmentIdsRaw)))) : [];
+        if (count($attachmentIds) > 20) {
+            wp_send_json_error(['message' => 'Choose no more than 20 files at a time.'], 400);
+        }
+        foreach ($attachmentIds as $attachmentId) {
+            if (get_post_type($attachmentId) !== 'attachment' || !current_user_can('edit_post', $attachmentId)) {
+                wp_send_json_error(['message' => 'One or more selected files are not available to this account.'], 403);
+            }
+        }
+
+        $replaceVideo = !empty($_POST['replace_video']);
+        $video = ['provider' => '', 'url' => '', 'attachment_id' => 0];
+        if ($replaceVideo) {
+            try {
+                $video = $this->readVideoSource('video_provider', 'video_url', 'video_attachment_id');
+            } catch (\InvalidArgumentException $e) {
+                wp_send_json_error(['message' => $e->getMessage()], 400);
+            }
+            if ($video['provider'] === '') {
+                wp_send_json_error(['message' => 'Choose a video source to replace the selected lessons.'], 400);
+            }
+        }
+        if ($attachmentIds === [] && !$replaceVideo) {
+            wp_send_json_error(['message' => 'Choose files to add or select a replacement video.'], 400);
+        }
+
+        foreach ($lessonIds as $lessonId) {
+            if (get_post_type($lessonId) !== LessonPostType::SLUG
+                || (int) get_post_meta($lessonId, '_wp_academy_course_id', true) !== $courseId
+            ) {
+                wp_send_json_error(['message' => 'One or more selected lessons do not belong to this course.'], 403);
+            }
+        }
+
+        if ($replaceVideo && $video['provider'] === 'self_hosted') {
+            if (get_post_type($video['attachment_id']) !== 'attachment'
+                || strpos((string) get_post_mime_type($video['attachment_id']), 'video/') !== 0
+                || !current_user_can('edit_post', $video['attachment_id'])
+            ) {
+                wp_send_json_error(['message' => 'Select a video file from the Media Library that you are allowed to use.'], 400);
+            }
+        }
+
+        foreach ($lessonIds as $lessonId) {
+            if ($attachmentIds !== []) {
+                $existing = get_post_meta($lessonId, '_wp_academy_material_attachment_ids', true);
+                $existingIds = is_array($existing) ? array_map('absint', $existing) : [];
+                update_post_meta(
+                    $lessonId,
+                    '_wp_academy_material_attachment_ids',
+                    array_values(array_unique(array_merge($existingIds, $attachmentIds)))
+                );
+            }
+            if ($replaceVideo) {
+                update_post_meta($lessonId, '_wp_academy_video_provider', $video['provider']);
+                update_post_meta($lessonId, '_wp_academy_video_url', $video['url']);
+                update_post_meta($lessonId, '_wp_academy_video_attachment_id', $video['attachment_id']);
+            }
+        }
+
+        wp_send_json_success($this->serializeCourse($courseId));
     }
 
     public function ajaxSaveSection(): void
@@ -1016,6 +1307,384 @@ class CourseBuilderAdmin
         }
         wp_trash_post($quizId);
         wp_send_json_success($this->serializeCourse($courseId));
+    }
+
+    private function curriculumExportUrl(int $courseId, string $format): string
+    {
+        return add_query_arg([
+            'action' => 'wpa_builder_export_curriculum',
+            'nonce' => wp_create_nonce(self::NONCE_ACTION),
+            'course_id' => $courseId,
+            'format' => $format,
+        ], admin_url('admin-ajax.php'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildCurriculumPayload(int $courseId): array
+    {
+        $serialized = $this->serializeCourse($courseId);
+        $course = $serialized['course'];
+        $courseImageId = (int) get_post_thumbnail_id($courseId);
+        $previewAttachmentId = (int) $course['preview_video_attachment_id'];
+        $payload = [
+            'format' => 'wp-academy-curriculum',
+            'schema_version' => 1,
+            'course' => [
+                'title' => $course['title'],
+                'description' => $course['description'],
+                'excerpt' => $course['excerpt'],
+                'pricing_mode' => $course['pricing_mode'],
+                'price' => $course['price'],
+                'thumbnail_url' => $courseImageId > 0 ? (wp_get_attachment_url($courseImageId) ?: '') : '',
+                'preview_video_provider' => $course['preview_video_provider'],
+                'preview_video_url' => $course['preview_video_url'],
+                'preview_video_media_url' => $previewAttachmentId > 0 ? (wp_get_attachment_url($previewAttachmentId) ?: '') : '',
+                'cert_enabled' => $course['cert_enabled'],
+            ],
+            'sections' => [],
+        ];
+
+        foreach ($serialized['sections'] as $section) {
+            $topicPreviewAttachmentId = (int) $section['preview_video_attachment_id'];
+            $topic = [
+                'title' => $section['title'],
+                'description' => $section['description'],
+                'sort_order' => $section['sort_order'],
+                'featured_image_url' => $section['featured_image_original_url'],
+                'preview_video_provider' => $section['preview_video_provider'],
+                'preview_video_url' => $section['preview_video_url'],
+                'preview_video_media_url' => $topicPreviewAttachmentId > 0 ? (wp_get_attachment_url($topicPreviewAttachmentId) ?: '') : '',
+                'lessons' => [],
+                'quizzes' => [],
+            ];
+            foreach ($section['lessons'] as $lesson) {
+                $lessonVideoAttachmentId = (int) $lesson['video_attachment_id'];
+                $materials = [];
+                foreach ($lesson['materials'] as $material) {
+                    $url = wp_get_attachment_url((int) $material['id']);
+                    if ($url) {
+                        $materials[] = ['url' => $url, 'title' => $material['title']];
+                    }
+                }
+                $topic['lessons'][] = [
+                    'title' => $lesson['title'],
+                    'content' => $lesson['content'],
+                    'status' => $lesson['status'],
+                    'sort_order' => $lesson['sort_order'],
+                    'pricing_mode' => $lesson['pricing_mode'],
+                    'price' => $lesson['price'],
+                    'drip_enabled' => $lesson['drip_enabled'],
+                    'drip_delay_days' => $lesson['drip_delay_days'],
+                    'video_provider' => $lesson['video_provider'],
+                    'video_url' => $lesson['video_url'],
+                    'video_media_url' => $lessonVideoAttachmentId > 0 ? (wp_get_attachment_url($lessonVideoAttachmentId) ?: '') : '',
+                    'materials' => $materials,
+                ];
+            }
+            foreach ($section['quizzes'] as $quiz) {
+                $topic['quizzes'][] = [
+                    'title' => $quiz['title'],
+                    'sort_order' => $quiz['sort_order'],
+                    'pass_percentage' => $quiz['pass_percentage'],
+                    'attempt_limit' => $quiz['attempt_limit'],
+                    'questions' => array_map(static function (array $question): array {
+                        return [
+                            'question_type' => $question['question_type'],
+                            'question_text' => $question['question_text'],
+                            'points' => $question['points'],
+                            'options' => array_map(static function (array $option): array {
+                                return [
+                                    'option_text' => $option['option_text'],
+                                    'is_correct' => $option['is_correct'],
+                                ];
+                            }, $question['options']),
+                        ];
+                    }, $quiz['questions']),
+                ];
+            }
+            $payload['sections'][] = $topic;
+        }
+
+        return $this->curriculumTransferService->decode(
+            $this->curriculumTransferService->encodeJson($payload),
+            'json'
+        );
+    }
+
+    /**
+     * @return array{courses: array<int>, sections: array<int>, lessons: array<int>, quizzes: array<int>}
+     */
+    private function emptyCreatedRecords(): array
+    {
+        return ['courses' => [], 'sections' => [], 'lessons' => [], 'quizzes' => []];
+    }
+
+    /**
+     * @param array<string, mixed> $curriculum
+     * @param array{courses: array<int>, sections: array<int>, lessons: array<int>, quizzes: array<int>} $created
+     * @param array<int, string> $warnings
+     */
+    private function createCourseFromCurriculum(array $curriculum, array &$created, array &$warnings, bool $isDuplicate = false): int
+    {
+        $course = $curriculum['course'];
+        $courseId = wp_insert_post([
+            'post_type' => CoursePostType::SLUG,
+            'post_title' => sanitize_text_field($course['title']),
+            'post_content' => wp_kses_post($course['description']),
+            'post_excerpt' => sanitize_textarea_field($course['excerpt']),
+            'post_status' => 'draft',
+            'post_author' => get_current_user_id(),
+        ], true);
+        if (is_wp_error($courseId)) {
+            throw new \RuntimeException('Course could not be created: ' . $courseId->get_error_message());
+        }
+        $courseId = (int) $courseId;
+        $created['courses'][] = $courseId;
+
+        $pricingMode = $course['pricing_mode'];
+        $price = (float) $course['price'];
+        $config = get_option('wp_academy_configuration', []);
+        $currency = is_array($config) && !empty($config['default_currency']) ? strtoupper((string) $config['default_currency']) : 'USD';
+        if ($pricingMode === 'paid' && !$this->pricingValidator->isValid('paid', (int) round($price * 100), $currency)) {
+            throw new \InvalidArgumentException('The course price is not valid for the current currency settings.');
+        }
+        update_post_meta($courseId, '_wp_academy_pricing_mode', $pricingMode);
+        update_post_meta($courseId, '_wp_academy_price', $pricingMode === 'free' ? 0 : $price);
+
+        $imageId = $this->resolveCurriculumAttachment($course['thumbnail_url'], 'image/', $warnings, 'Course featured image');
+        if ($imageId > 0) {
+            set_post_thumbnail($courseId, $imageId);
+        }
+        $previewVideo = $this->resolveCurriculumVideo([
+            'provider' => $course['preview_video_provider'],
+            'url' => $course['preview_video_url'],
+            'media_url' => $course['preview_video_media_url'],
+        ], $warnings, 'Course preview');
+        update_post_meta($courseId, '_wp_academy_preview_video_provider', $previewVideo['provider']);
+        update_post_meta($courseId, '_wp_academy_preview_video_url', $previewVideo['url']);
+        update_post_meta($courseId, '_wp_academy_preview_video_attachment_id', $previewVideo['attachment_id']);
+        update_post_meta($courseId, '_wp_academy_certificate_enabled', '0');
+        if (!empty($course['cert_enabled']) && !$isDuplicate) {
+            $warnings[] = 'Certificate issuance was disabled because certificate templates are not included in curriculum files.';
+        }
+
+        foreach ($curriculum['sections'] as $section) {
+            $this->createSectionFromCurriculum($courseId, $section, $created, $warnings);
+        }
+        return $courseId;
+    }
+
+    /**
+     * @param array<string, mixed> $topic
+     * @param array{courses: array<int>, sections: array<int>, lessons: array<int>, quizzes: array<int>} $created
+     * @param array<int, string> $warnings
+     */
+    private function createSectionFromCurriculum(int $courseId, array $topic, array &$created, array &$warnings): int
+    {
+        $imageId = $this->resolveCurriculumAttachment($topic['featured_image_url'], 'image/', $warnings, 'Topic featured image');
+        $previewVideo = $this->resolveCurriculumVideo([
+            'provider' => $topic['preview_video_provider'],
+            'url' => $topic['preview_video_url'],
+            'media_url' => $topic['preview_video_media_url'],
+        ], $warnings, 'Topic preview');
+        $section = $this->sectionService->createSection(
+            $courseId,
+            sanitize_text_field($topic['title']),
+            sanitize_textarea_field($topic['description']),
+            (int) $topic['sort_order'],
+            [
+                'featured_image_id' => $imageId,
+                'preview_video_provider' => $previewVideo['provider'],
+                'preview_video_url' => $previewVideo['url'],
+                'preview_video_attachment_id' => $previewVideo['attachment_id'],
+            ]
+        );
+        $sectionId = $section->getId();
+        $created['sections'][] = $sectionId;
+
+        foreach ($topic['lessons'] as $lesson) {
+            $lessonVideo = $this->resolveCurriculumVideo([
+                'provider' => $lesson['video_provider'],
+                'url' => $lesson['video_url'],
+                'media_url' => $lesson['video_media_url'],
+            ], $warnings, 'Lesson video');
+            $lessonId = wp_insert_post([
+                'post_type' => LessonPostType::SLUG,
+                'post_title' => sanitize_text_field($lesson['title']),
+                'post_content' => wp_kses_post($lesson['content']),
+                'post_status' => 'draft',
+                'post_author' => get_current_user_id(),
+            ], true);
+            if (is_wp_error($lessonId)) {
+                throw new \RuntimeException('Lesson could not be created: ' . $lessonId->get_error_message());
+            }
+            $lessonId = (int) $lessonId;
+            $created['lessons'][] = $lessonId;
+            update_post_meta($lessonId, '_wp_academy_course_id', $courseId);
+            update_post_meta($lessonId, '_wp_academy_section_id', $sectionId);
+            update_post_meta($lessonId, '_wp_academy_sort_order', (int) $lesson['sort_order']);
+            update_post_meta($lessonId, '_wp_academy_pricing_mode', $lesson['pricing_mode']);
+            update_post_meta($lessonId, '_wp_academy_price', (float) $lesson['price']);
+            update_post_meta($lessonId, '_wp_academy_drip_enabled', $lesson['drip_enabled'] ? '1' : '0');
+            update_post_meta($lessonId, '_wp_academy_drip_delay_days', (int) $lesson['drip_delay_days']);
+            update_post_meta($lessonId, '_wp_academy_video_provider', $lessonVideo['provider']);
+            update_post_meta($lessonId, '_wp_academy_video_url', $lessonVideo['url']);
+            update_post_meta($lessonId, '_wp_academy_video_attachment_id', $lessonVideo['attachment_id']);
+
+            $materialIds = [];
+            foreach ($lesson['materials'] as $material) {
+                $materialId = $this->resolveCurriculumAttachment($material['url'], '', $warnings, 'Lesson material');
+                if ($materialId > 0) {
+                    $materialIds[] = $materialId;
+                }
+            }
+            if ($materialIds !== []) {
+                update_post_meta($lessonId, '_wp_academy_material_attachment_ids', array_values(array_unique($materialIds)));
+            }
+        }
+
+        foreach ($topic['quizzes'] as $quizData) {
+            $quiz = $this->quizService->createQuiz(
+                $sectionId,
+                (int) $quizData['pass_percentage'],
+                $quizData['attempt_limit'] === null ? null : (int) $quizData['attempt_limit'],
+                (int) $quizData['sort_order']
+            );
+            $quizId = $quiz->getId();
+            $created['quizzes'][] = $quizId;
+            $updatedQuiz = wp_update_post([
+                'ID' => $quizId,
+                'post_title' => sanitize_text_field($quizData['title']),
+                'post_status' => 'draft',
+                'post_author' => get_current_user_id(),
+            ], true);
+            if (is_wp_error($updatedQuiz)) {
+                throw new \RuntimeException('Quiz could not be updated: ' . $updatedQuiz->get_error_message());
+            }
+            foreach ($quizData['questions'] as $questionIndex => $questionData) {
+                $question = $this->questionService->createQuestion(
+                    $quizId,
+                    $questionData['question_type'],
+                    sanitize_textarea_field($questionData['question_text']),
+                    (int) $questionData['points'],
+                    $questionIndex + 1
+                );
+                foreach ($questionData['options'] as $optionIndex => $optionData) {
+                    $this->questionOptionService->createOption(
+                        $question->getId(),
+                        sanitize_text_field($optionData['option_text']),
+                        (bool) $optionData['is_correct'],
+                        $optionIndex + 1
+                    );
+                }
+            }
+        }
+
+        return $sectionId;
+    }
+
+    /**
+     * @param array<string, string> $video
+     * @param array<int, string> $warnings
+     * @return array{provider: string, url: string, attachment_id: int}
+     */
+    private function resolveCurriculumVideo(array $video, array &$warnings, string $label): array
+    {
+        $provider = sanitize_key($video['provider']);
+        $url = (string) $video['url'];
+        if ($provider === '') {
+            return ['provider' => '', 'url' => '', 'attachment_id' => 0];
+        }
+        if ($provider === 'self_hosted') {
+            $attachmentId = $this->resolveCurriculumAttachment($video['media_url'], 'video/', $warnings, $label);
+            return $attachmentId > 0
+                ? ['provider' => 'self_hosted', 'url' => '', 'attachment_id' => $attachmentId]
+                : ['provider' => '', 'url' => '', 'attachment_id' => 0];
+        }
+        if (!VideoMediaRenderer::isSupportedSource($provider, $url, 0)) {
+            throw new \InvalidArgumentException($label . ' has an unsupported video provider or URL.');
+        }
+        return ['provider' => $provider, 'url' => esc_url_raw($url, ['https']), 'attachment_id' => 0];
+    }
+
+    /**
+     * @param array<int, string> $warnings
+     */
+    private function resolveCurriculumAttachment(string $url, string $requiredMimePrefix, array &$warnings, string $label): int
+    {
+        if ($url === '') {
+            return 0;
+        }
+        $safeUrl = esc_url_raw($url, ['http', 'https']);
+        $attachmentId = $safeUrl !== '' ? (int) attachment_url_to_postid($safeUrl) : 0;
+        $mimeType = $attachmentId > 0 ? (string) get_post_mime_type($attachmentId) : '';
+        if ($attachmentId <= 0 || get_post_type($attachmentId) !== 'attachment'
+            || ($requiredMimePrefix !== '' && strpos($mimeType, $requiredMimePrefix) !== 0)
+        ) {
+            $warnings[] = $label . ' was skipped because its media URL does not match a valid local Media Library item.';
+            return 0;
+        }
+        return $attachmentId;
+    }
+
+    /**
+     * @param array{courses: array<int>, sections: array<int>, lessons: array<int>, quizzes: array<int>} $created
+     * @return array<int, string>
+     */
+    private function rollbackCreatedRecords(array $created): array
+    {
+        $errors = [];
+        foreach ($created['quizzes'] as $quizId) {
+            $questions = [];
+            try {
+                $questions = $this->questionService->getQuestionsByQuiz($quizId);
+            } catch (\Throwable $e) {
+                $errors[] = 'Quiz questions could not be loaded for cleanup: ' . $e->getMessage();
+            }
+            foreach ($questions as $question) {
+                $options = [];
+                try {
+                    $options = $this->questionOptionService->getOptionsByQuestion($question->getId());
+                } catch (\Throwable $e) {
+                    $errors[] = 'Quiz answer options could not be loaded for cleanup: ' . $e->getMessage();
+                }
+                foreach ($options as $option) {
+                    try {
+                        $this->questionOptionService->deleteOption($option->getId());
+                    } catch (\Throwable $e) {
+                        $errors[] = 'A partially created answer option could not be removed: ' . $e->getMessage();
+                    }
+                }
+                try {
+                    $this->questionService->deleteQuestion($question->getId());
+                } catch (\Throwable $e) {
+                    $errors[] = 'A partially created question could not be removed: ' . $e->getMessage();
+                }
+            }
+            if (!wp_delete_post($quizId, true)) {
+                $errors[] = 'A partially created quiz could not be removed.';
+            }
+        }
+        foreach ($created['lessons'] as $lessonId) {
+            if (!wp_delete_post($lessonId, true)) {
+                $errors[] = 'A partially created lesson could not be removed.';
+            }
+        }
+        foreach ($created['sections'] as $sectionId) {
+            try {
+                $this->sectionService->deleteSection($sectionId);
+            } catch (\Throwable $e) {
+                $errors[] = 'A partially created topic could not be removed: ' . $e->getMessage();
+            }
+        }
+        foreach ($created['courses'] as $courseId) {
+            if (!wp_delete_post($courseId, true)) {
+                $errors[] = 'A partially created course could not be removed.';
+            }
+        }
+        return $errors;
     }
 
     /**
