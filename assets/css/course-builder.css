@@ -1,0 +1,349 @@
+/* Tutor-LMS-style Course Builder Styles */
+
+.wpa-builder-wrap {
+    max-width: 1360px !important;
+}
+
+.wpa-builder-loading {
+    padding: 48px;
+    text-align: center;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    color: #5f6672;
+}
+
+.wpa-builder-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+}
+
+.wpa-builder-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.wpa-builder-title-input {
+    flex: 1;
+    min-width: 180px;
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    border: 1px solid transparent !important;
+    border-radius: 6px !important;
+    padding: 6px 10px !important;
+    color: #18181b !important;
+    background: #f9fafb !important;
+}
+
+.wpa-builder-title-input:focus {
+    background: #ffffff !important;
+    border-color: #550015 !important;
+}
+
+.wpa-builder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.wpa-builder-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 20px;
+    align-items: start;
+}
+
+.wpa-builder-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 18px;
+    background: #fff;
+    padding: 0 12px;
+    border-radius: 10px 10px 0 0;
+    border: 1px solid #e5e7eb;
+}
+
+.wpa-builder-tab {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    padding: 13px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #5f6672;
+    cursor: pointer;
+}
+
+.wpa-builder-tab.is-active {
+    color: #550015;
+    border-bottom-color: #550015;
+}
+
+.wpa-topic-card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    overflow: hidden;
+}
+
+.wpa-topic-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    background: #fafafa;
+    border-bottom: 1px solid #eef0f2;
+}
+
+.wpa-topic-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.wpa-topic-body {
+    padding: 14px 16px;
+}
+
+.wpa-curriculum-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: #ffffff;
+}
+
+.wpa-curriculum-item-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.wpa-type-tag {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #f3f4f6;
+    color: #374151;
+}
+
+.wpa-type-tag.is-quiz {
+    background: #f7eef0;
+    color: #550015;
+}
+
+.wpa-topic-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #e5e7eb;
+}
+
+.wpa-builder-side-card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 16px;
+}
+
+.wpa-checklist {
+    list-style: none;
+    margin: 10px 0 0 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.wpa-checklist li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #5f6672;
+}
+
+.wpa-checklist li.is-done {
+    color: #0f6b3a;
+    font-weight: 500;
+}
+
+.wpa-form-stack {
+    display: grid;
+    gap: 16px;
+}
+
+.wpa-field label {
+    display: block;
+    font-weight: 600;
+    font-size: 13px;
+    margin-bottom: 6px;
+    color: #18181b;
+}
+
+.wpa-field input[type="text"],
+.wpa-field input[type="number"],
+.wpa-field select,
+.wpa-field textarea {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.wpa-pricing-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.wpa-pricing-choice {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    cursor: pointer;
+}
+
+.wpa-pricing-choice.is-selected {
+    border-color: #550015;
+    background: #f7eef0;
+}
+
+/* Modal / Drawer */
+.wpa-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.wpa-modal-panel {
+    width: 100%;
+    max-width: 720px;
+    max-height: 90vh;
+    background: #ffffff;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+.wpa-modal-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.wpa-modal-head h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.wpa-modal-body {
+    padding: 20px;
+    overflow-y: auto;
+    display: grid;
+    gap: 14px;
+}
+
+.wpa-modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid #e5e7eb;
+    background: #fafafa;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.wpa-q-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 14px;
+    background: #fafafa;
+    display: grid;
+    gap: 10px;
+}
+
+.wpa-opt-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.wpa-thumb-preview {
+    width: 100%;
+    max-width: 280px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    display: block;
+    margin-bottom: 10px;
+}
+
+.wpa-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 100001;
+    padding: 12px 18px;
+    border-radius: 8px;
+    background: #18181b;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+}
+
+.wpa-toast.is-error {
+    background: #991b1b;
+}
+
+@media (max-width: 960px) {
+    .wpa-builder-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .wpa-pricing-cards {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,0 +1,681 @@
+/**
+ * WP Academy Admin Dashboard Styles
+ * Theme: Minimalist, Clean, Light
+ * Primary Color: #550015 (Burgundy Red)
+ */
+
+:root {
+    --wpa-primary: #550015;
+    --wpa-primary-hover: #7a001e;
+    --wpa-bg-color: #f6f7f9;
+    --wpa-surface: #ffffff;
+    --wpa-text-main: #1e1e1e;
+    --wpa-text-muted: #646970;
+    --wpa-border: #e2e4e7;
+    --wpa-shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --wpa-shadow-md: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+    --wpa-shadow-hover: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
+    --wpa-radius: 8px;
+    --wpa-transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --wpa-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}
+
+/* Reset inside wrap to avoid breaking WP admin */
+.wpa-admin-wrap {
+    font-family: var(--wpa-font);
+    color: var(--wpa-text-main);
+    margin-top: 20px;
+    margin-right: 20px;
+    max-width: 1200px;
+}
+
+.wpa-admin-wrap * {
+    box-sizing: border-box;
+}
+
+.wpa-admin-wrap a {
+    color: var(--wpa-primary);
+    text-decoration: none;
+    transition: var(--wpa-transition);
+}
+
+.wpa-admin-wrap a:hover {
+    color: var(--wpa-primary-hover);
+}
+
+/* Header */
+.wpa-dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    background: var(--wpa-surface);
+    padding: 24px;
+    border-radius: var(--wpa-radius);
+    box-shadow: var(--wpa-shadow-sm);
+    border: 1px solid var(--wpa-border);
+}
+
+.wpa-header-content h1 {
+    margin: 0 0 8px 0;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--wpa-text-main);
+    padding: 0;
+}
+
+.wpa-subtitle {
+    margin: 0;
+    color: var(--wpa-text-muted);
+    font-size: 14px;
+}
+
+/* Buttons */
+.wpa-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 14px;
+    cursor: pointer;
+    transition: var(--wpa-transition);
+    border: none;
+    text-decoration: none;
+}
+
+.wpa-btn-primary {
+    background: var(--wpa-primary);
+    color: #fff !important;
+    box-shadow: var(--wpa-shadow-sm);
+}
+
+.wpa-btn-primary:hover {
+    background: var(--wpa-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--wpa-shadow-md);
+}
+
+/* Grid Metrics */
+.wpa-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.wpa-metric-card {
+    background: var(--wpa-surface);
+    border-radius: var(--wpa-radius);
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    box-shadow: var(--wpa-shadow-sm);
+    border: 1px solid var(--wpa-border);
+    transition: var(--wpa-transition);
+}
+
+.wpa-metric-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--wpa-shadow-hover);
+    border-color: rgba(85, 0, 21, 0.2);
+}
+
+.wpa-metric-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    background: rgba(85, 0, 21, 0.08);
+    color: var(--wpa-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wpa-metric-icon .dashicons {
+    font-size: 28px;
+    width: 28px;
+    height: 28px;
+}
+
+.wpa-metric-data {
+    display: flex;
+    flex-direction: column;
+}
+
+.wpa-metric-label {
+    font-size: 13px;
+    color: var(--wpa-text-muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+}
+
+.wpa-metric-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--wpa-text-main);
+    line-height: 1;
+}
+
+/* Layout */
+.wpa-dashboard-layout {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 24px;
+}
+
+@media (max-width: 900px) {
+    .wpa-dashboard-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Panels */
+.wpa-panel {
+    background: var(--wpa-surface);
+    border-radius: var(--wpa-radius);
+    box-shadow: var(--wpa-shadow-sm);
+    border: 1px solid var(--wpa-border);
+    overflow: hidden;
+}
+
+.wpa-panel-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--wpa-border);
+    background: #fdfdfd;
+}
+
+.wpa-panel-header h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.wpa-panel-content {
+    padding: 24px;
+}
+
+/* Quick Links */
+.wpa-quick-links {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.wpa-quick-link {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    background: #fdfdfd;
+    border: 1px solid var(--wpa-border);
+    border-radius: 6px;
+    color: var(--wpa-text-main) !important;
+    font-weight: 500;
+    transition: var(--wpa-transition);
+}
+
+.wpa-quick-link:hover {
+    background: var(--wpa-surface);
+    border-color: var(--wpa-primary);
+    color: var(--wpa-primary) !important;
+    transform: translateX(4px);
+    box-shadow: 0 2px 4px rgba(85,0,21,0.05);
+}
+
+.wpa-quick-link .dashicons:first-child {
+    margin-right: 12px;
+    color: var(--wpa-primary);
+}
+
+.wpa-quick-link .dashicons-arrow-right-alt2 {
+    margin-left: auto;
+    color: var(--wpa-text-muted);
+    opacity: 0.5;
+    transition: var(--wpa-transition);
+}
+
+.wpa-quick-link:hover .dashicons-arrow-right-alt2 {
+    opacity: 1;
+    color: var(--wpa-primary);
+    transform: translateX(4px);
+}
+
+/* Recent Enrollments List */
+.wpa-recent-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.wpa-recent-item {
+    display: flex;
+    align-items: center;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--wpa-border);
+}
+
+.wpa-recent-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.wpa-recent-item:first-child {
+    padding-top: 0;
+}
+
+.wpa-recent-avatar {
+    margin-right: 16px;
+}
+
+.wpa-recent-avatar img {
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: var(--wpa-shadow-sm);
+}
+
+.wpa-recent-details {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.wpa-recent-title {
+    font-size: 14px;
+    color: var(--wpa-text-main);
+}
+
+.wpa-recent-title strong {
+    font-weight: 600;
+}
+
+.wpa-recent-meta {
+    font-size: 12px;
+    color: var(--wpa-text-muted);
+}
+
+.wpa-empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--wpa-text-muted);
+}
+
+.wpa-empty-state .dashicons {
+    font-size: 32px;
+    width: 32px;
+    height: 32px;
+    margin-bottom: 12px;
+    color: #cbd5e1;
+}
+
+.wpa-section-gap {
+    margin-bottom: 20px;
+}
+
+.wpa-table-scroll {
+    overflow-x: auto;
+}
+
+.wpa-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.wpa-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.wpa-form-align-end {
+    align-self: flex-end;
+}
+
+.wpa-inline-notice {
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 6px;
+    border: 1px solid var(--wpa-border);
+    background: var(--wpa-surface);
+    color: var(--wpa-text-main);
+    font-size: 13px;
+}
+
+.wpa-notice-error {
+    border-color: #b32d2e;
+    background: #fcf0f1;
+    color: #69191a;
+}
+
+.wpa-notice-success {
+    border-color: #007017;
+    background: #edfaef;
+    color: #0a4c17;
+}
+
+.wpa-status-label {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.wpa-status-ok {
+    background: #edfaef;
+    color: #0a4c17;
+    border: 1px solid #9bd6a4;
+}
+
+.wpa-status-muted {
+    background: #f6f7f7;
+    color: var(--wpa-text-muted);
+    border: 1px solid var(--wpa-border);
+}
+
+.wpa-inline-checkbox {
+    display: inline-block;
+    margin-left: 12px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.wpa-detail-section {
+    margin-bottom: 24px;
+}
+
+.wpa-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin: 14px 0;
+}
+
+.wpa-admin-wrap a[href],
+.wpa-admin-wrap button,
+.wpa-admin-wrap select,
+.wpa-admin-wrap label[for] {
+    cursor: pointer;
+}
+
+.wpa-admin-wrap button:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.wpa-admin-wrap a:focus-visible,
+.wpa-admin-wrap button:focus-visible,
+.wpa-admin-wrap input:focus-visible,
+.wpa-admin-wrap select:focus-visible,
+.wpa-admin-wrap textarea:focus-visible {
+    outline: 2px solid var(--wpa-primary);
+    outline-offset: 2px;
+}
+
+.wpa-admin-wrap hr.wp-header-end {
+    visibility: hidden;
+    height: 0;
+    margin: 0 0 16px 0;
+    border: 0;
+}
+
+.edit-post-meta-boxes-area .postbox select,
+.edit-post-meta-boxes-area .postbox input[type="number"],
+.edit-post-meta-boxes-area .postbox input[type="text"],
+.postbox#wp_academy_course_pricing select,
+.postbox#wp_academy_course_settings select,
+.postbox#wp_academy_lesson_course_association select,
+.postbox#wp_academy_lesson_pricing select {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+.wpa-admin-wrap .notice {
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+}
+
+.wpa-admin-wrap .wpa-header-actions {
+    flex-shrink: 0;
+}
+
+@media (max-width: 782px) {
+    .wpa-admin-wrap {
+        margin-right: 0;
+        overflow-x: hidden;
+    }
+
+    .wpa-dashboard-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 16px;
+    }
+
+    .wpa-btn,
+    .wpa-action-row .button {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wpa-admin-wrap *,
+    .wpa-metric-card,
+    .wpa-quick-link,
+    .wpa-btn {
+        transition: none !important;
+    }
+}
+
+/* Modern App Shell (v2.0) */
+.wpa-admin-wrap {
+    max-width: 1320px;
+}
+
+.wpa-app-shell {
+    margin-bottom: 18px;
+}
+
+.wpa-app-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid var(--wpa-border);
+    border-radius: 10px;
+    padding: 10px 18px;
+    margin-bottom: 14px;
+}
+
+.wpa-app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    color: var(--wpa-text-main);
+}
+
+.wpa-app-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--wpa-primary);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.wpa-app-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.wpa-app-nav-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--wpa-text-muted) !important;
+    text-decoration: none;
+}
+
+.wpa-app-nav-link:hover {
+    background: #f3f4f6;
+    color: var(--wpa-text-main) !important;
+}
+
+.wpa-app-nav-link.is-active {
+    background: #f7eef0;
+    color: var(--wpa-primary) !important;
+}
+
+.wpa-btn-secondary {
+    background: #ffffff;
+    color: var(--wpa-text-main) !important;
+    border: 1px solid #d1d5db;
+    box-shadow: none;
+}
+
+.wpa-btn-secondary:hover {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+
+.wpa-btn-sm {
+    padding: 6px 12px;
+    font-size: 13px;
+    min-height: 32px;
+}
+
+.wpa-btn-block {
+    width: 100%;
+    justify-content: center;
+}
+
+.wpa-modern-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    background: #ffffff;
+}
+
+.wpa-modern-table th,
+.wpa-modern-table td {
+    padding: 13px 16px;
+    text-align: left;
+    border-bottom: 1px solid #f1f2f4;
+    vertical-align: middle;
+}
+
+.wpa-modern-table th {
+    background: #fafafa;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--wpa-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.wpa-modern-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.wpa-modern-table tbody tr:hover {
+    background: #fcfcfd;
+}
+
+.wpa-course-row-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.wpa-course-row-thumb {
+    width: 56px;
+    height: 36px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.wpa-course-row-thumb-empty {
+    background: #f7eef0;
+    color: var(--wpa-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+}
+
+.wpa-row-sub {
+    font-size: 12px;
+    color: var(--wpa-text-muted);
+}
+
+/* Restyle native WP tables inside .wpa-admin-wrap for visual cohesion */
+.wpa-admin-wrap .wp-list-table.widefat {
+    border: 1px solid var(--wpa-border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: var(--wpa-shadow-sm);
+}
+
+.wpa-admin-wrap .wp-list-table thead th,
+.wpa-admin-wrap .wp-list-table thead td {
+    background: #fafafa;
+    border-bottom: 1px solid var(--wpa-border);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--wpa-text-muted);
+    padding: 12px 14px;
+}
+
+.wpa-admin-wrap .wp-list-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f2f4;
+    vertical-align: middle;
+}
+
+.wpa-admin-wrap .nav-tab-wrapper {
+    border-bottom: 1px solid var(--wpa-border);
+    background: #ffffff;
+    border-radius: 10px 10px 0 0;
+    padding: 6px 12px 0 12px;
+    border: 1px solid var(--wpa-border);
+    margin: 0 0 18px 0;
+}
+
+.wpa-admin-wrap .nav-tab {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--wpa-text-muted);
+    font-weight: 600;
+    padding: 10px 14px;
+    margin: 0 2px;
+}
+
+.wpa-admin-wrap .nav-tab-active,
+.wpa-admin-wrap .nav-tab-active:hover {
+    background: transparent;
+    color: var(--wpa-primary);
+    border-bottom: 2px solid var(--wpa-primary);
+}

@@ -1,0 +1,38 @@
+# Runtime & Dependencies
+/.wp-core/
+/vendor/
+/node_modules/
+/woocommerce.zip
+*.zip
+*.sql
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Local test config & caches
+/wp-tests-config.php
+/tests/.phpunit.result.cache
+/tests/Integration/debug_*.php
+.phpunit.result.cache
+
+# Temporary root scratch scripts & output logs
+/*.txt
+!/readme.txt
+/junit.xml
+/aggregated_failures.json
+/aggregate.py
+/parse.py
+/parse.php
+/parse_errors.php
+/group_errors.php
+/check_floating.js
+/check_prefix.php
+/create_fixture.php
+/drop_test_tables.php
+/setup_test_db.php
+/test_drop.php
+/verify_infra.php
+/verify_schema.php
+/verify_tables.php

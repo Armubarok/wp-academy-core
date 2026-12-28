@@ -1,0 +1,14 @@
+parameters:
+    level: 2
+    paths:
+        - includes/
+        - database/
+    excludePaths:
+        - vendor/
+        - tests/
+    scanFiles:
+        - wp-academy-core.php
+        - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
+        - vendor/php-stubs/woocommerce-stubs/woocommerce-packages-stubs.php
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon

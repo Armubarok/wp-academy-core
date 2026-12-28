@@ -1,0 +1,721 @@
+<?php
+/**
+ * Student Learning Pathway.
+ *
+ * @package WPAcademy\Application\Frontend
+ */
+
+declare(strict_types=1);
+
+namespace WPAcademy\Application\Frontend;
+
+use WPAcademy\Application\Course\CourseService;
+use WPAcademy\Application\Lesson\LessonService;
+use WPAcademy\Application\Progress\ProgressService;
+use WPAcademy\Application\Enrollment\EnrollmentService;
+use WPAcademy\Application\Access\AccessManager;
+use WPAcademy\Application\Content\ContentStructureResolver;
+use WPAcademy\Application\Completion\CourseCompletionService;
+use WPAcademy\Application\Quiz\QuizService;
+use WPAcademy\Application\Quiz\QuizAttemptService;
+use WPAcademy\Application\Quiz\QuestionService;
+use WPAcademy\Application\Quiz\QuestionOptionService;
+
+class StudentLearningPathway
+{
+    private EnrollmentService $enrollmentService;
+    private CourseService $courseService;
+    private LessonService $lessonService;
+    private ProgressService $progressService;
+    private AccessManager $accessManager;
+    private ContentStructureResolver $structureResolver;
+    private CourseCompletionService $completionService;
+    private QuizService $quizService;
+    private QuizAttemptService $quizAttemptService;
+    private QuestionService $questionService;
+    private QuestionOptionService $questionOptionService;
+    private ?\WPAcademy\Application\Certificate\CertificateService $certificateService;
+
+    public function __construct(
+        EnrollmentService $enrollmentService,
+        CourseService $courseService,
+        LessonService $lessonService,
+        ProgressService $progressService,
+        AccessManager $accessManager,
+        ContentStructureResolver $structureResolver,
+        CourseCompletionService $completionService,
+        QuizService $quizService,
+        QuizAttemptService $quizAttemptService,
+        QuestionService $questionService,
+        QuestionOptionService $questionOptionService,
+        ?\WPAcademy\Application\Certificate\CertificateService $certificateService = null
+    ) {
+        $this->enrollmentService = $enrollmentService;
+        $this->courseService = $courseService;
+        $this->lessonService = $lessonService;
+        $this->progressService = $progressService;
+        $this->accessManager = $accessManager;
+        $this->structureResolver = $structureResolver;
+        $this->completionService = $completionService;
+        $this->quizService = $quizService;
+        $this->quizAttemptService = $quizAttemptService;
+        $this->questionService = $questionService;
+        $this->questionOptionService = $questionOptionService;
+        $this->certificateService = $certificateService;
+    }
+
+    public function init(): void
+    {
+        add_action('wp_enqueue_scripts', [$this, 'enqueueScripts']);
+        add_shortcode('wp_academy_learning_pathway', [$this, 'renderShortcode']);
+    }
+
+    public function enqueueScripts(): void
+    {
+        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.0');
+    }
+
+    /**
+     * @param array|string $atts WordPress passes an empty string when no attributes are supplied.
+     */
+    public function renderShortcode($atts = []): string
+    {
+        wp_enqueue_style('wp-academy-frontend');
+        
+        if (!is_user_logged_in()) {
+            return '<div class="wpa-frontend-wrapper"><div class="wpa-alert wpa-alert-error">' . esc_html__('You must be logged in to access the learning pathway.', 'wp-academy') . '</div></div>';
+        }
+
+        wp_enqueue_script(
+            'wpa-student-learning-pathway',
+            plugin_dir_url(dirname(__DIR__, 2)) . 'assets/js/student-learning-pathway.js',
+            [],
+            '1.0.0',
+            true
+        );
+        
+        wp_enqueue_script(
+            'wpa-student-quiz',
+            plugin_dir_url(dirname(__DIR__, 2)) . 'assets/js/student-quiz.js',
+            [],
+            '1.0.0',
+            true
+        );
+
+        wp_localize_script('wpa-student-learning-pathway', 'wpAcademyPathway', [
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce('wp_academy_progress_mutation')
+        ]);
+        
+        wp_localize_script('wpa-student-quiz', 'wpAcademyQuiz', [
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce('wp_academy_quiz_mutation')
+        ]);
+
+        $userId = get_current_user_id();
+
+        $courseId = isset($_GET['course_id']) ? absint($_GET['course_id']) : 0;
+        $lessonId = isset($_GET['lesson_id']) ? absint($_GET['lesson_id']) : 0;
+        $quizId = isset($_GET['quiz_id']) ? absint($_GET['quiz_id']) : 0;
+
+        try {
+            $html = '<div class="wpa-frontend-wrapper">';
+            if ($quizId > 0 && $courseId > 0) {
+                $html .= $this->renderQuiz($userId, $courseId, $quizId);
+            } elseif ($lessonId > 0 && $courseId > 0) {
+                $html .= $this->renderLesson($userId, $courseId, $lessonId);
+            } elseif ($courseId > 0) {
+                $html .= $this->renderCourse($userId, $courseId);
+            } else {
+                $html .= $this->renderCourseList($userId);
+            }
+            $html .= '</div>';
+            return $html;
+        } catch (\Throwable $e) {
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html($e->getMessage()) . '</div>';
+        }
+    }
+
+    private function renderCourseList(int $userId): string
+    {
+        $enrollments = $this->enrollmentService->getEnrollmentsForStudent($userId);
+        
+        $courseIds = [];
+        foreach ($enrollments as $enrollment) {
+            $courseIds[] = $enrollment->getCourseId();
+        }
+        $courseIds = array_unique($courseIds);
+
+        if (empty($courseIds)) {
+            return '<div class="wpa-notice">' . esc_html__('You are not enrolled in any courses.', 'wp-academy') . '</div>';
+        }
+
+        $courses = $this->courseService->getCoursesByIds($courseIds);
+        $completions = $this->completionService->getCompletionsForCourses($userId, $courseIds);
+        
+        $certificates = [];
+        if ($this->certificateService !== null) {
+            $certificates = $this->certificateService->findByUserId($userId);
+        }
+        $certMap = [];
+        foreach ($certificates as $cert) {
+            $certMap[$cert->getCourseId()] = $cert;
+        }
+
+        $courseMap = [];
+        foreach ($courses as $course) {
+            $courseMap[$course->getId()] = $course;
+        }
+
+        $completedCourseIds = [];
+        foreach ($completions as $completion) {
+            $completedCourseIds[] = $completion->getCourseId();
+        }
+
+        $html = '<div class="wpa-course-grid">';
+        foreach ($courseIds as $id) {
+            if (isset($courseMap[$id])) {
+                $course = $courseMap[$id];
+                $url = add_query_arg('course_id', $course->getId());
+                $isCompleted = in_array($course->getId(), $completedCourseIds, true);
+                $status = $isCompleted ? esc_html__('Completed', 'wp-academy') : esc_html__('In Progress', 'wp-academy');
+                $progressPercent = $isCompleted ? 100 : 0;
+                
+                $thumbUrl = get_the_post_thumbnail_url($id, 'medium');
+
+                $html .= '<div class="wpa-course-card">';
+                if ($thumbUrl) {
+                    $html .= '<img class="wpa-course-card-image" src="' . esc_url($thumbUrl) . '" alt="' . esc_attr($course->getTitle()) . '" width="480" height="270">';
+                } else {
+                    $html .= '<div class="wpa-course-card-image wpa-course-card-thumb-fallback" aria-hidden="true">' . esc_html(mb_substr($course->getTitle(), 0, 24)) . '</div>';
+                }
+                $html .= '<div class="wpa-course-card-content">';
+                
+                $html .= '<h3 class="wpa-course-card-title"><a href="' . esc_url($url) . '">' . esc_html($course->getTitle()) . '</a></h3>';
+                
+                $html .= '<div class="wpa-progress-wrapper">';
+                $html .= '<div class="wpa-progress-text"><span>' . $status . '</span><span>' . $progressPercent . '%</span></div>';
+                $html .= '<div class="wpa-progress-bar"><div class="wpa-progress-fill" style="width: ' . $progressPercent . '%;"></div></div>';
+                $html .= '</div>';
+                
+                $html .= '<div class="wpa-course-card-meta">';
+                $canAccess = $this->accessManager->canAccessCourse($userId, $course->getId());
+
+                if (!$canAccess) {
+                    $html .= '<span class="wpa-pill wpa-status-revoked">' . esc_html__('Locked (Prerequisite)', 'wp-academy') . '</span>';
+                } elseif ($isCompleted) {
+                    $html .= '<a href="' . esc_url($url) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Review', 'wp-academy') . '</a>';
+                    if (isset($certMap[$id])) {
+                        $certUrl = admin_url('admin-ajax.php?action=wpa_download_certificate&uuid=' . urlencode($certMap[$id]->getCertificateUuid()));
+                        $html .= '<a href="' . esc_url($certUrl) . '" class="wpa-btn" target="_blank" rel="noopener noreferrer">' . esc_html__('Download Cert', 'wp-academy') . '</a>';
+                    }
+                } else {
+                    $html .= '<a href="' . esc_url($url) . '" class="wpa-btn wpa-btn-block">' . esc_html__('Continue', 'wp-academy') . '</a>';
+                }
+                $html .= '</div>'; // end meta
+                $html .= '</div>'; // end content
+                $html .= '</div>'; // end card
+            }
+        }
+        $html .= '</div>'; // end grid
+
+        return $html;
+    }
+
+    private function renderCourse(int $userId, int $courseId): string
+    {
+        if (!$this->accessManager->canAccessCourse($userId, $courseId)) {
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. You do not have access to this course.', 'wp-academy') . '</div>';
+        }
+
+        $course = $this->courseService->getCourse($courseId);
+        
+        $sections = $this->structureResolver->getSectionsForCourse($courseId);
+        
+        $sectionIds = [];
+        foreach ($sections as $section) {
+            $sectionIds[] = $section->getId();
+        }
+
+        $sectionLessonsMap = $this->structureResolver->getLessonsForSections($sectionIds);
+        
+        // Fetch quizzes for these sections
+        $sectionQuizzesMap = $this->quizService->getQuizzesForSections($sectionIds);
+
+        $lessonIds = [];
+        foreach ($sectionLessonsMap as $sId => $lIds) {
+            $lessonIds = array_merge($lessonIds, $lIds);
+        }
+        $lessonIds = array_unique($lessonIds);
+
+        $lessons = [];
+        $progressRecords = [];
+        if (!empty($lessonIds)) {
+            $lessons = $this->lessonService->getLessonsByIds($lessonIds);
+            $progressRecords = $this->progressService->getProgressForLessons($userId, $lessonIds);
+        }
+
+        $lessonMap = [];
+        foreach ($lessons as $lesson) {
+            $lessonMap[$lesson->getId()] = $lesson;
+        }
+
+        $progressMap = [];
+        foreach ($progressRecords as $progress) {
+            $progressMap[$progress->getLessonId()] = $progress;
+        }
+
+        $completions = $this->completionService->getCompletionsForCourses($userId, [$courseId]);
+        $isCompleted = false;
+        foreach ($completions as $completion) {
+            if ($completion->getCourseId() === $courseId) {
+                $isCompleted = true;
+                break;
+            }
+        }
+
+        $certificateHtml = '';
+        if ($isCompleted && $this->certificateService !== null) {
+            $certs = $this->certificateService->findByUserId($userId);
+            foreach ($certs as $cert) {
+                if ($cert->getCourseId() === $courseId) {
+                    $certUrl = admin_url('admin-ajax.php?action=wpa_download_certificate&uuid=' . urlencode($cert->getCertificateUuid()));
+                    $certificateHtml = '<div class="wpa-cert-download" style="margin-top:10px;"><a href="' . esc_url($certUrl) . '" class="wpa-btn" target="_blank" rel="noopener noreferrer">' . esc_html__('Download Certificate', 'wp-academy') . '</a></div>';
+                    break;
+                }
+            }
+        }
+
+        $html = '<div class="wpa-learning-layout">';
+        
+        // --- Main Content Area (Course Intro) ---
+        $html .= '<div class="wpa-learning-content">';
+        $html .= '<div class="wpa-lesson-viewer">';
+        $html .= '<div class="wpa-lesson-header">';
+        $html .= '<span class="wpa-badge ' . ($isCompleted ? 'wpa-badge-success' : 'wpa-badge-primary') . '" style="margin-bottom:10px;">' . ($isCompleted ? esc_html__('Completed', 'wp-academy') : esc_html__('In Progress', 'wp-academy')) . '</span>';
+        $html .= '<h2>' . esc_html($course->getTitle()) . '</h2>';
+        $html .= '</div>';
+        $html .= '<div class="wpa-lesson-body">' . wp_kses_post($course->getContent()) . '</div>';
+        if ($isCompleted && $certificateHtml !== '') {
+            $html .= '<div class="wpa-lesson-nav" style="justify-content:flex-start;">' . $certificateHtml . '</div>';
+        }
+        $html .= '</div>'; // End Viewer
+        $html .= '</div>'; // End Main Content
+        
+        // --- Sidebar Syllabus ---
+        $html .= '<div class="wpa-learning-sidebar">';
+        $html .= '<div class="wpa-syllabus-widget">';
+        $html .= '<div class="wpa-syllabus-header">' . esc_html__('Course Content', 'wp-academy') . '</div>';
+        
+        foreach ($sections as $section) {
+            $html .= '<div class="wpa-section-title">' . esc_html($section->getTitle()) . '</div>';
+            
+            $sId = $section->getId();
+            $sectionLessonIds = isset($sectionLessonsMap[$sId]) ? $sectionLessonsMap[$sId] : [];
+            $quiz = isset($sectionQuizzesMap[$sId]) ? $sectionQuizzesMap[$sId] : null;
+            
+            if (!empty($sectionLessonIds) || $quiz) {
+                $html .= '<ul class="wpa-lesson-list">';
+                foreach ($sectionLessonIds as $lId) {
+                    if (isset($lessonMap[$lId])) {
+                        $lesson = $lessonMap[$lId];
+                        $progressPercent = isset($progressMap[$lId]) ? $progressMap[$lId]->getProgressPercent() : 0;
+                        $isLessonComplete = $progressPercent >= 100;
+                        $canAccess = $this->accessManager->canAccessLesson($userId, $lId);
+                        
+                        $url = add_query_arg(['course_id' => $courseId, 'lesson_id' => $lId]);
+                        $html .= '<li class="wpa-lesson-item">';
+                        
+                        if ($canAccess) {
+                            $iconSvg = $isLessonComplete
+                                ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+                                : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+                            $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
+                            $html .= '<span class="wpa-lesson-icon">' . $iconSvg . '</span>';
+                            $html .= '<span>' . esc_html($lesson->getTitle()) . '</span>';
+                            $html .= '</a>';
+                        } else {
+                            $html .= '<div class="wpa-lesson-link" style="opacity: 0.55; cursor: not-allowed;">';
+                            $html .= '<span class="wpa-lesson-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
+                            $html .= '<span>' . esc_html($lesson->getTitle()) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                            $html .= '</div>';
+                        }
+                        
+                        $html .= '</li>';
+                    }
+                }
+                
+                if ($quiz) {
+                    $quizUrl = add_query_arg(['course_id' => $courseId, 'quiz_id' => $quiz->getId()]);
+                    $html .= '<li class="wpa-lesson-item wpa-quiz-link">';
+                    $html .= '<a class="wpa-lesson-link" href="' . esc_url($quizUrl) . '">';
+                    $html .= '<span class="wpa-lesson-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>';
+                    $html .= '<span><strong>' . esc_html(get_the_title($quiz->getId()) ?: __('Section Quiz', 'wp-academy')) . '</strong></span>';
+                    $html .= '</a>';
+                    $html .= '</li>';
+                }
+                $html .= '</ul>';
+            }
+        }
+        $html .= '</div>'; // End Widget
+        $html .= '</div>'; // End Sidebar
+        $html .= '</div>'; // End Layout
+
+        return $html;
+    }
+
+    private function renderLesson(int $userId, int $courseId, int $lessonId): string
+    {
+        try {
+            $actualCourseId = $this->structureResolver->resolveCourseForLesson($lessonId);
+            if ($actualCourseId !== $courseId) {
+                return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. Lesson does not belong to this course.', 'wp-academy') . '</div>';
+            }
+        } catch (\Throwable $e) {
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. Invalid lesson structure.', 'wp-academy') . '</div>';
+        }
+
+        if (!$this->accessManager->canAccessLesson($userId, $lessonId)) {
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. You do not have access to this lesson.', 'wp-academy') . '</div>';
+        }
+
+        $course = $this->courseService->getCourse($courseId);
+        $section = $this->structureResolver->resolveSectionForLesson($lessonId);
+        $lesson = $this->lessonService->getLesson($lessonId);
+        
+        $progress = $this->progressService->getProgressForLesson($userId, $lessonId);
+        $progressPercent = $progress ? $progress->getProgressPercent() : 0;
+
+        $completions = $this->completionService->getCompletionsForCourses($userId, [$courseId]);
+        $isCourseCompleted = false;
+        foreach ($completions as $completion) {
+            if ($completion->getCourseId() === $courseId) {
+                $isCourseCompleted = true;
+                break;
+            }
+        }
+
+        $sections = $this->structureResolver->getSectionsForCourse($courseId);
+        $sectionIds = [];
+        foreach ($sections as $sec) {
+            $sectionIds[] = $sec->getId();
+        }
+        $sectionLessonsMap = $this->structureResolver->getLessonsForSections($sectionIds);
+
+        $allLessonIds = [];
+        foreach ($sectionLessonsMap as $lIds) {
+            $allLessonIds = array_merge($allLessonIds, $lIds);
+        }
+        $allLessonIds = array_values(array_unique($allLessonIds));
+
+        $currentIndex = array_search($lessonId, $allLessonIds, true);
+        $prevId = ($currentIndex !== false && $currentIndex > 0) ? $allLessonIds[$currentIndex - 1] : null;
+        $nextId = ($currentIndex !== false && $currentIndex < count($allLessonIds) - 1) ? $allLessonIds[$currentIndex + 1] : null;
+
+        $adjIds = [];
+        if ($prevId) $adjIds[] = $prevId;
+        if ($nextId) $adjIds[] = $nextId;
+
+        $adjMap = [];
+        if (!empty($adjIds)) {
+            $adjLessons = $this->lessonService->getLessonsByIds($adjIds);
+            foreach ($adjLessons as $adjL) {
+                $adjMap[$adjL->getId()] = $adjL;
+            }
+        }
+
+        $courseUrl = add_query_arg('course_id', $courseId, remove_query_arg('lesson_id'));
+
+        $html = '<div class="wpa-learning-layout">';
+        
+        // --- Main Content Area ---
+        $html .= '<div class="wpa-learning-content">';
+        $html .= '<div class="wpa-lesson-viewer">';
+        
+        $html .= '<div class="wpa-lesson-header">';
+        $html .= '<div style="margin-bottom: 10px; font-size: 14px;"><a href="' . esc_url($courseUrl) . '" style="color:var(--wpa-text-muted); text-decoration:none;">&larr; ' . esc_html__('Back to Course', 'wp-academy') . '</a></div>';
+        $html .= '<h2>' . esc_html($lesson->getTitle()) . '</h2>';
+        $html .= '</div>'; // End Header
+
+        $html .= '<div class="wpa-lesson-body">';
+        $html .= wp_kses_post($lesson->getContent());
+        $html .= '</div>'; // End Body
+
+        $html .= '<div class="wpa-lesson-nav">';
+        // Left side: Previous button
+        if ($prevId && isset($adjMap[$prevId])) {
+            $prevUrl = add_query_arg(['course_id' => $courseId, 'lesson_id' => $prevId]);
+            $html .= '<a href="' . esc_url($prevUrl) . '" class="wpa-btn wpa-btn-outline">&laquo; ' . esc_html__('Previous Lesson', 'wp-academy') . '</a>';
+        } else {
+            $html .= '<div></div>'; // spacer
+        }
+
+        // Center: Mark Complete
+        if ($progressPercent < 100) {
+            $html .= '<button type="button" class="wpa-btn wpa-progress-btn" data-lesson-id="' . esc_attr((string)$lessonId) . '">' . esc_html__('Mark as Complete', 'wp-academy') . '</button>';
+        } else {
+            $html .= '<button type="button" class="wpa-btn wpa-btn-outline wpa-progress-btn--completed" disabled>' . esc_html__('Completed', 'wp-academy') . '</button>';
+        }
+        
+        // Right side: Next button
+        if ($nextId && isset($adjMap[$nextId])) {
+            $nextUrl = add_query_arg(['course_id' => $courseId, 'lesson_id' => $nextId]);
+            $html .= '<a href="' . esc_url($nextUrl) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Next Lesson', 'wp-academy') . ' &raquo;</a>';
+        } else {
+            $html .= '<div></div>'; // spacer
+        }
+        $html .= '</div>'; // End Nav
+        
+        $html .= '</div>'; // End Viewer
+        $html .= '</div>'; // End Main Content
+        
+        // --- Sidebar Syllabus ---
+        $html .= '<div class="wpa-learning-sidebar">';
+        $html .= '<div class="wpa-syllabus-widget">';
+        $html .= '<div class="wpa-syllabus-header">' . esc_html__('Course Curriculum', 'wp-academy') . '</div>';
+        
+        foreach ($sections as $sec) {
+            $html .= '<div class="wpa-section-title">' . esc_html($sec->getTitle()) . '</div>';
+            
+            $sId = $sec->getId();
+            $secLessonIds = isset($sectionLessonsMap[$sId]) ? $sectionLessonsMap[$sId] : [];
+            
+            if (!empty($secLessonIds)) {
+                $html .= '<ul class="wpa-lesson-list">';
+                foreach ($secLessonIds as $lId) {
+                    // Quick check if this is the active lesson
+                    $isActive = ($lId === $lessonId);
+                    
+                    // Note: Ideally we pre-fetch progress for all course lessons to show checks on sidebar.
+                    // For performance without N+1, we will just show the link. 
+                    // In a future refactor, we can pass down the full course progress map.
+                    $url = add_query_arg(['course_id' => $courseId, 'lesson_id' => $lId]);
+                    $canAccess = $this->accessManager->canAccessLesson($userId, $lId);
+                    
+                    $html .= '<li class="wpa-lesson-item ' . ($isActive ? 'active' : '') . '">';
+                    
+                    if ($canAccess) {
+                        $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
+                        $html .= '<span class="wpa-lesson-icon">' . ($isActive ? '▶️' : '📄') . '</span>';
+                        $html .= '<span>' . esc_html(get_the_title($lId)) . '</span>';
+                        $html .= '</a>';
+                    } else {
+                        $html .= '<div class="wpa-lesson-link" style="opacity: 0.5; cursor: not-allowed;">';
+                        $html .= '<span class="wpa-lesson-icon">🔒</span>';
+                        $html .= '<span>' . esc_html(get_the_title($lId)) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                        $html .= '</div>';
+                    }
+                    
+                    $html .= '</li>';
+                }
+                $html .= '</ul>';
+            }
+        }
+        $html .= '</div>'; // End Widget
+        $html .= '</div>'; // End Sidebar
+        
+        $html .= '</div>'; // End Layout
+
+        return $html;
+    }
+
+    private function renderQuiz(int $userId, int $courseId, int $quizId): string
+    {
+        try {
+            $quiz = $this->quizService->getQuiz($quizId);
+            $canonicalCourseId = $this->structureResolver->resolveCourseForSection($quiz->getSectionId());
+            
+            if ($canonicalCourseId !== $courseId) {
+                // If client-supplied course ID doesn't match canonical, deny access to prevent IDOR via mismatch
+                return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. Quiz structure mismatch.', 'wp-academy') . '</div>';
+            }
+
+            $canAccess = $this->accessManager->canAccessCourse($userId, $canonicalCourseId);
+            if (!$canAccess) {
+                return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. You do not have access to this course.', 'wp-academy') . '</div>';
+            }
+        } catch (\Throwable $e) {
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('ACCESS DENIED. Invalid quiz structure.', 'wp-academy') . '</div>';
+        }
+
+        $attempts = $this->quizAttemptService->findByUserId($userId);
+        
+        $myAttempts = [];
+        $activeAttempt = null;
+        
+        foreach ($attempts as $att) {
+            if ($att->getQuizId() === $quizId) {
+                $myAttempts[] = $att;
+                if (!$att->isSubmitted()) {
+                    $activeAttempt = $att;
+                }
+            }
+        }
+
+        $limit = $quiz->getAttemptLimit();
+        $canAttempt = $limit === null || count($myAttempts) < $limit;
+
+        $courseUrl = add_query_arg('course_id', $courseId, remove_query_arg('quiz_id'));
+
+        $html = '<div class="wpa-learning-layout">';
+        
+        // --- Main Content Area ---
+        $html .= '<div class="wpa-learning-content">';
+        $html .= '<div class="wpa-lesson-viewer">';
+        
+        $html .= '<div class="wpa-lesson-header">';
+        $html .= '<div style="margin-bottom: 10px; font-size: 14px;"><a href="' . esc_url($courseUrl) . '" style="color:var(--wpa-text-muted); text-decoration:none;">&larr; ' . esc_html__('Back to Course', 'wp-academy') . '</a></div>';
+        $quizTitle = get_the_title($quizId);
+        $html .= '<h2>' . esc_html($quizTitle !== '' ? $quizTitle : __('Section Quiz', 'wp-academy')) . '</h2>';
+        $html .= '</div>'; // End Header
+
+        $html .= '<div class="wpa-lesson-body">';
+
+        // Display results of submitted attempts
+        if (!empty($myAttempts)) {
+            $html .= '<div style="margin-bottom: 24px; padding: 16px; background: var(--wpa-primary-light); border-radius: var(--wpa-radius-md);">';
+            $html .= '<h3 style="margin-top:0; font-size:16px;">' . esc_html__('Your Attempts', 'wp-academy') . '</h3>';
+            $html .= '<ul style="margin:0; padding-left:20px; font-size:14px;">';
+            foreach ($myAttempts as $att) {
+                if ($att->isSubmitted()) {
+                    $status = $att->isPassed() ? '<span style="color:green;font-weight:bold;">' . esc_html__('Passed', 'wp-academy') . '</span>' : '<span style="color:red;font-weight:bold;">' . esc_html__('Failed', 'wp-academy') . '</span>';
+                    $html .= '<li>' . esc_html__('Score:', 'wp-academy') . ' <strong>' . esc_html((string)$att->getScorePercent()) . '%</strong> - ' . $status . '</li>';
+                }
+            }
+            $html .= '</ul>';
+            $html .= '</div>';
+        }
+
+        if ($activeAttempt) {
+            $html .= $this->renderQuizForm($quizId, $activeAttempt->getId(), $courseId);
+        } elseif ($canAttempt) {
+            $html .= '<div style="text-align:center; padding: 40px 0;">';
+            $html .= '<button type="button" class="wpa-btn wpa-start-quiz-btn" data-quiz-id="' . esc_attr((string)$quizId) . '" data-course-id="' . esc_attr((string)$courseId) . '" style="font-size:16px; padding: 14px 32px;">' . esc_html__('Start Quiz', 'wp-academy') . '</button>';
+            $html .= '</div>';
+        } else {
+            $html .= '<div class="wpa-alert wpa-alert-error">' . esc_html__('You have reached the maximum number of attempts for this quiz.', 'wp-academy') . '</div>';
+        }
+        
+        $html .= '</div>'; // End Body
+        $html .= '</div>'; // End Viewer
+        $html .= '</div>'; // End Main Content
+        
+        // --- Sidebar Syllabus ---
+        $sections = $this->structureResolver->getSectionsForCourse($courseId);
+        $sectionIds = [];
+        foreach ($sections as $sec) {
+            $sectionIds[] = $sec->getId();
+        }
+        $sectionLessonsMap = $this->structureResolver->getLessonsForSections($sectionIds);
+
+        $html .= '<div class="wpa-learning-sidebar">';
+        $html .= '<div class="wpa-syllabus-widget">';
+        $html .= '<div class="wpa-syllabus-header">' . esc_html__('Course Curriculum', 'wp-academy') . '</div>';
+        
+        foreach ($sections as $sec) {
+            $html .= '<div class="wpa-section-title">' . esc_html($sec->getTitle()) . '</div>';
+            
+            $sId = $sec->getId();
+            $secLessonIds = isset($sectionLessonsMap[$sId]) ? $sectionLessonsMap[$sId] : [];
+            
+            // To properly highlight the quiz, we would need to check if this quiz belongs to this section.
+            // For now we just highlight if it's the active quiz section.
+            $isActiveQuizSection = ($quiz->getSectionId() === $sId);
+
+            if (!empty($secLessonIds) || $isActiveQuizSection) {
+                $html .= '<ul class="wpa-lesson-list">';
+                foreach ($secLessonIds as $lId) {
+                    $url = add_query_arg(['course_id' => $courseId, 'lesson_id' => $lId]);
+                    $canAccess = $this->accessManager->canAccessLesson($userId, $lId);
+                    
+                    $html .= '<li class="wpa-lesson-item">';
+                    if ($canAccess) {
+                        $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
+                        $html .= '<span class="wpa-lesson-icon">📄</span>';
+                        $html .= '<span>' . esc_html(get_the_title($lId)) . '</span>';
+                        $html .= '</a>';
+                    } else {
+                        $html .= '<div class="wpa-lesson-link" style="opacity: 0.5; cursor: not-allowed;">';
+                        $html .= '<span class="wpa-lesson-icon">🔒</span>';
+                        $html .= '<span>' . esc_html(get_the_title($lId)) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                        $html .= '</div>';
+                    }
+                    $html .= '</li>';
+                }
+                
+                if ($isActiveQuizSection) {
+                    $html .= '<li class="wpa-lesson-item active">';
+                    $html .= '<a class="wpa-lesson-link" href="#">';
+                    $html .= '<span class="wpa-lesson-icon">📝</span>';
+                    $html .= '<span><strong>' . esc_html__('Section Quiz', 'wp-academy') . '</strong></span>';
+                    $html .= '</a>';
+                    $html .= '</li>';
+                }
+                $html .= '</ul>';
+            }
+        }
+        $html .= '</div>'; // End Widget
+        $html .= '</div>'; // End Sidebar
+        
+        $html .= '</div>'; // End Layout
+
+        return $html;
+    }
+
+    private function renderQuizForm(int $quizId, int $attemptId, int $courseId): string
+    {
+        // Bulk fetch questions and options to avoid N+1
+        $questions = $this->questionService->getQuestionsByQuiz($quizId);
+        
+        if (empty($questions)) {
+            return '<div class="wpa-notice">' . esc_html__('This quiz has no questions yet.', 'wp-academy') . '</div>';
+        }
+
+        $questionIds = [];
+        foreach ($questions as $q) {
+            $questionIds[] = $q->getId();
+        }
+
+        $optionsMap = $this->questionOptionService->getOptionsForQuestions($questionIds);
+
+        $html = '<form id="wpa-quiz-form" class="wpa-quiz-form" data-quiz-id="' . esc_attr((string)$quizId) . '" data-attempt-id="' . esc_attr((string)$attemptId) . '" data-course-id="' . esc_attr((string)$courseId) . '">';
+        
+        foreach ($questions as $index => $q) {
+            $html .= '<div class="wpa-question-block">';
+            $html .= '<h4>' . esc_html(($index + 1) . '. ' . $q->getQuestionText()) . ' (' . esc_html((string)$q->getPoints()) . ' pts)</h4>';
+            
+            $qOpts = isset($optionsMap[$q->getId()]) ? $optionsMap[$q->getId()] : [];
+            
+            $qType = $q->getQuestionType();
+            if ($qType === 'single_choice' || $qType === 'true_false') {
+                foreach ($qOpts as $opt) {
+                    $html .= '<div class="wpa-option">';
+                    $html .= '<label>';
+                    $html .= '<input type="radio" name="answers[' . esc_attr((string) $q->getId()) . ']" value="' . esc_attr((string) $opt->getId()) . '">';
+                    $html .= '<span>' . esc_html($opt->getOptionText()) . '</span>';
+                    $html .= '</label>';
+                    $html .= '</div>';
+                }
+            } elseif ($qType === 'multiple_choice') {
+                foreach ($qOpts as $opt) {
+                    $html .= '<div class="wpa-option">';
+                    $html .= '<label>';
+                    $html .= '<input type="checkbox" name="answers[' . esc_attr((string) $q->getId()) . '][]" value="' . esc_attr((string) $opt->getId()) . '">';
+                    $html .= '<span>' . esc_html($opt->getOptionText()) . '</span>';
+                    $html .= '</label>';
+                    $html .= '</div>';
+                }
+            } elseif ($qType === 'essay') {
+                $html .= '<textarea name="answers[' . esc_attr((string) $q->getId()) . ']" rows="4" style="width:100%;"></textarea>';
+            }
+            $html .= '</div>';
+        }
+
+        $html .= '<div class="wpa-quiz-form-actions">';
+        $html .= '<button type="submit" class="wpa-submit-quiz-btn">' . esc_html__('Submit Quiz', 'wp-academy') . '</button>';
+        $html .= '</div>';
+        $html .= '</form>';
+
+        return $html;
+    }
+}
