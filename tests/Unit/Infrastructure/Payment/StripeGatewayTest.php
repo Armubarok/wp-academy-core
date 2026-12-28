@@ -36,6 +36,52 @@ class StripeGatewayTest extends TestCase
         return 't=' . $timestamp . ',v1=' . hash_hmac('sha256', $timestamp . '.' . $body, self::SECRET);
     }
 
+    public function testCreatesCheckoutSessionWithConfiguredTestKeyAndProductMetadata(): void
+    {
+        $fulfill = $this->createMock(PaymentFulfillmentService::class);
+        $gateway = $this->makeGateway($fulfill);
+        $requestUrl = '';
+        $requestArgs = [];
+
+        $GLOBALS['mock_wp_remote_post_callback'] = static function (string $url, array $args) use (&$requestUrl, &$requestArgs): array {
+            $requestUrl = $url;
+            $requestArgs = $args;
+
+            return [
+                'response' => ['code' => 200],
+                'body' => (string) json_encode(['url' => 'https://checkout.stripe.test/session']),
+            ];
+        };
+
+        try {
+            $checkoutUrl = $gateway->createCheckoutSession(
+                7,
+                10,
+                'course',
+                4900,
+                'USD',
+                'https://example.test/academy-thank-you?product_type=course'
+            );
+        } finally {
+            unset($GLOBALS['mock_wp_remote_post_callback']);
+        }
+
+        $this->assertSame('https://api.stripe.com/v1/checkout/sessions', $requestUrl);
+        $this->assertSame('Bearer sk_test_unit_123', $requestArgs['headers']['Authorization']);
+        $this->assertSame('https://checkout.stripe.test/session', $checkoutUrl);
+
+        parse_str($requestArgs['body'], $body);
+        $this->assertSame('4900', $body['line_items'][0]['price_data']['unit_amount']);
+        $this->assertSame('usd', $body['line_items'][0]['price_data']['currency']);
+        $this->assertSame('7', $body['metadata']['user_id']);
+        $this->assertSame('10', $body['metadata']['product_id']);
+        $this->assertSame('course', $body['metadata']['product_type']);
+        $this->assertSame(
+            'https://example.test/academy-thank-you?product_type=course&session_id={CHECKOUT_SESSION_ID}',
+            $body['success_url']
+        );
+    }
+
     public function testRejectsFutureTimestampOutsideTolerance(): void
     {
         $fulfill = $this->createMock(PaymentFulfillmentService::class);
