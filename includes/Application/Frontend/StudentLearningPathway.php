@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace WPAcademy\Application\Frontend;
 
+use WPAcademy\Application\Media\VideoMediaRenderer;
 use WPAcademy\Application\Course\CourseService;
 use WPAcademy\Application\Lesson\LessonService;
 use WPAcademy\Application\Progress\ProgressService;
@@ -72,7 +73,7 @@ class StudentLearningPathway
 
     public function enqueueScripts(): void
     {
-        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.0');
+        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.2');
     }
 
     /**
@@ -438,6 +439,39 @@ class StudentLearningPathway
         $html .= '</div>'; // End Header
 
         $html .= '<div class="wpa-lesson-body">';
+        $html .= VideoMediaRenderer::render(
+            (string) get_post_meta($lessonId, '_wp_academy_video_provider', true),
+            (string) get_post_meta($lessonId, '_wp_academy_video_url', true),
+            (int) get_post_meta($lessonId, '_wp_academy_video_attachment_id', true)
+        );
+        if ($section->getFeaturedImageId() > 0) {
+            $topicImage = wp_get_attachment_image_url($section->getFeaturedImageId(), 'large');
+            if ($topicImage) {
+                $html .= '<img class="wpa-topic-featured-image" src="' . esc_url($topicImage) . '" alt="' . esc_attr($section->getTitle()) . '" loading="lazy">';
+            }
+        }
+        $html .= VideoMediaRenderer::render(
+            $section->getPreviewVideoProvider(),
+            $section->getPreviewVideoUrl(),
+            $section->getPreviewVideoAttachmentId()
+        );
+        if ($section->getMeetingUrl() !== '') {
+            $html .= '<div class="wpa-topic-meeting">';
+            if ($section->getMeetingStartAt() !== '') {
+                $meetingTime = $section->getMeetingStartAt();
+                try {
+                    $meetingTime = (new \DateTimeImmutable(
+                        $section->getMeetingStartAt(),
+                        new \DateTimeZone($section->getMeetingTimezone())
+                    ))->format('F j, Y g:i A');
+                } catch (\Exception $e) {
+                    $meetingTime .= ' (' . $section->getMeetingTimezone() . ')';
+                }
+                $html .= '<span>' . esc_html(sprintf(__('Live session: %s', 'wp-academy-core'), $meetingTime)) . '</span>';
+            }
+            $html .= '<a class="wpa-btn" href="' . esc_url($section->getMeetingUrl()) . '" target="_blank" rel="noopener noreferrer">' . esc_html__('Join live session', 'wp-academy-core') . '</a>';
+            $html .= '</div>';
+        }
         $html .= wp_kses_post($lesson->getContent());
         $html .= '</div>'; // End Body
 

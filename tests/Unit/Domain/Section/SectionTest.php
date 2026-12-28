@@ -34,4 +34,21 @@ class SectionTest extends TestCase
         $this->assertEquals('New Desc', $section->getDescription());
         $this->assertEquals(2, $section->getSortOrder());
     }
+
+    public function testMediaAndMeetingFieldsCanBeUpdated()
+    {
+        $section = new Section(10, 'Test Section', 'Desc', 1);
+        $section->setMedia(21, 'self_hosted', '', 34);
+        $section->setMeeting('google', 'event-9', 'https://meet.google.com/abc-defg-hij', '2026-06-01T10:30', 45, 'UTC');
+
+        $this->assertSame(21, $section->getFeaturedImageId());
+        $this->assertSame('self_hosted', $section->getPreviewVideoProvider());
+        $this->assertSame(34, $section->getPreviewVideoAttachmentId());
+        $this->assertSame('google', $section->getMeetingProvider());
+        $this->assertSame('event-9', $section->getMeetingExternalId());
+        $this->assertSame('https://meet.google.com/abc-defg-hij', $section->getMeetingUrl());
+        $this->assertSame('2026-06-01T10:30', $section->getMeetingStartAt());
+        $this->assertSame(45, $section->getMeetingDuration());
+        $this->assertSame('UTC', $section->getMeetingTimezone());
+    }
 }

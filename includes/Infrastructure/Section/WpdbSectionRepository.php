@@ -30,11 +30,21 @@ class WpdbSectionRepository implements SectionRepositoryInterface
             'title'       => $section->getTitle(),
             'description' => $section->getDescription(),
             'sort_order'  => $section->getSortOrder(),
+            'featured_image_id' => $section->getFeaturedImageId(),
+            'preview_video_provider' => $section->getPreviewVideoProvider(),
+            'preview_video_url' => $section->getPreviewVideoUrl(),
+            'preview_video_attachment_id' => $section->getPreviewVideoAttachmentId(),
+            'meeting_provider' => $section->getMeetingProvider(),
+            'meeting_external_id' => $section->getMeetingExternalId(),
+            'meeting_url' => $section->getMeetingUrl(),
+            'meeting_start_at' => $section->getMeetingStartAt(),
+            'meeting_duration' => $section->getMeetingDuration(),
+            'meeting_timezone' => $section->getMeetingTimezone(),
             'created_at'  => $section->getCreatedAt()->format('Y-m-d H:i:s'),
             'updated_at'  => $section->getUpdatedAt()->format('Y-m-d H:i:s'),
         ];
 
-        $format = ['%d', '%s', '%s', '%d', '%s', '%s'];
+        $format = ['%d', '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s'];
 
         $result = $this->wpdb->insert($this->tableName, $data, $format);
 
@@ -51,7 +61,17 @@ class WpdbSectionRepository implements SectionRepositoryInterface
             $section->getSortOrder(),
             $section->getCreatedAt(),
             $section->getUpdatedAt(),
-            $id
+            $id,
+            $section->getFeaturedImageId(),
+            $section->getPreviewVideoProvider(),
+            $section->getPreviewVideoUrl(),
+            $section->getPreviewVideoAttachmentId(),
+            $section->getMeetingProvider(),
+            $section->getMeetingExternalId(),
+            $section->getMeetingUrl(),
+            $section->getMeetingStartAt(),
+            $section->getMeetingDuration(),
+            $section->getMeetingTimezone()
         );
     }
 
@@ -96,11 +116,21 @@ class WpdbSectionRepository implements SectionRepositoryInterface
             'title'       => $section->getTitle(),
             'description' => $section->getDescription(),
             'sort_order'  => $section->getSortOrder(),
+            'featured_image_id' => $section->getFeaturedImageId(),
+            'preview_video_provider' => $section->getPreviewVideoProvider(),
+            'preview_video_url' => $section->getPreviewVideoUrl(),
+            'preview_video_attachment_id' => $section->getPreviewVideoAttachmentId(),
+            'meeting_provider' => $section->getMeetingProvider(),
+            'meeting_external_id' => $section->getMeetingExternalId(),
+            'meeting_url' => $section->getMeetingUrl(),
+            'meeting_start_at' => $section->getMeetingStartAt(),
+            'meeting_duration' => $section->getMeetingDuration(),
+            'meeting_timezone' => $section->getMeetingTimezone(),
             'updated_at'  => clone $section->getUpdatedAt(),
         ];
         $data['updated_at'] = $data['updated_at']->format('Y-m-d H:i:s');
 
-        $format = ['%d', '%s', '%s', '%d', '%s'];
+        $format = ['%d', '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s'];
         $where = ['id' => $section->getId()];
         $whereFormat = ['%d'];
 
@@ -129,7 +159,17 @@ class WpdbSectionRepository implements SectionRepositoryInterface
             (int) $row['sort_order'],
             new \DateTimeImmutable($row['created_at']),
             new \DateTimeImmutable($row['updated_at']),
-            (int) $row['id']
+            (int) $row['id'],
+            (int) ($row['featured_image_id'] ?? 0),
+            (string) ($row['preview_video_provider'] ?? ''),
+            (string) ($row['preview_video_url'] ?? ''),
+            (int) ($row['preview_video_attachment_id'] ?? 0),
+            (string) ($row['meeting_provider'] ?? ''),
+            (string) ($row['meeting_external_id'] ?? ''),
+            (string) ($row['meeting_url'] ?? ''),
+            (string) ($row['meeting_start_at'] ?? ''),
+            (int) ($row['meeting_duration'] ?? 0),
+            (string) ($row['meeting_timezone'] ?? '')
         );
     }
 }

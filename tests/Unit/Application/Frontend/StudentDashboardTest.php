@@ -210,9 +210,26 @@ class StudentDashboardTest extends TestCase
 
         $html = $this->buildDashboard()->renderShortcode([]);
         $this->assertStringContainsString("don&#039;t have any courses yet", $html);
+        $this->assertStringContainsString('<h1>Welcome back, Student</h1>', $html);
+        $this->assertStringContainsString('aria-labelledby="wpa-tab-button-courses"', $html);
+        $this->assertStringContainsString('class="wpa-btn wpa-btn-outline">Browse Courses</a>', $html);
         $this->assertStringContainsString("haven&#039;t completed any quizzes yet", $html);
         $this->assertStringContainsString('No certificates have been issued yet.', $html);
         $this->assertStringContainsString('No purchase history is available.', $html);
+    }
+
+    public function test_dashboard_error_state_suggests_a_next_action(): void
+    {
+        $enrollmentService = $this->createMock(EnrollmentService::class);
+        $enrollmentService->method('getEnrollmentsForStudent')->willThrowException(new \RuntimeException('Database unavailable.'));
+
+        $GLOBALS['mock_logged_in'] = true;
+        $GLOBALS['mock_get_current_user_id'] = 55;
+
+        $html = $this->buildDashboard(['enrollment' => $enrollmentService])->renderShortcode([]);
+
+        $this->assertStringContainsString('We could not load your dashboard.', $html);
+        $this->assertStringContainsString('Refresh the page and try again.', $html);
     }
 
     public function test_dynamic_content_is_escaped(): void

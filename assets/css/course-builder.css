@@ -220,6 +220,44 @@
     font-size: 14px;
 }
 
+.wpa-video-source-fields {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #fafafa;
+}
+
+.wpa-video-source-fields [hidden] {
+    display: none;
+}
+
+.wpa-selected-media {
+    align-self: center;
+    color: #5f6672;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.wpa-modal-field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.wpa-meeting-fields {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.wpa-modal-panel [hidden] {
+    display: none !important;
+}
+
 .wpa-pricing-cards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -256,7 +294,8 @@
 .wpa-modal-panel {
     width: 100%;
     max-width: 720px;
-    max-height: 90vh;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     background: #ffffff;
     border-radius: 12px;
     display: flex;
@@ -341,6 +380,52 @@
 @media (max-width: 960px) {
     .wpa-builder-grid {
         grid-template-columns: 1fr;
+    }
+
+    @media (max-width: 640px) {
+        .wpa-modal-backdrop {
+            align-items: flex-end;
+            padding: 8px;
+        }
+
+        .wpa-modal-panel {
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+            border-radius: 12px 12px 8px 8px;
+        }
+
+        .wpa-modal-head,
+        .wpa-modal-body,
+        .wpa-modal-foot {
+            padding-left: 16px;
+            padding-right: 16px;
+        }
+
+        .wpa-modal-field-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .wpa-modal-foot {
+            flex-wrap: wrap;
+        }
+
+        .wpa-topic-head,
+        .wpa-curriculum-item {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .wpa-topic-title-wrap,
+        .wpa-curriculum-item-left {
+            flex-wrap: wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .wpa-builder-tab,
+        .wpa-modal-panel .wpa-btn,
+        .wpa-action-row .wpa-btn {
+            min-height: 44px;
+        }
     }
 
     .wpa-pricing-cards {

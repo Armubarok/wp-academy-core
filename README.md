@@ -10,7 +10,7 @@ A modular Learning Management System (LMS) plugin for WordPress built around PSR
 - **`includes/Infrastructure/`**: WordPress/`$wpdb` repositories, migration runner (`MigrationManager`), FPDI/TCPDF certificate generator, and payment gateways.
 - **`includes/Integrations/WooCommerce/`**: optional WooCommerce adapter (`WooCommerceAdapter`). Core LMS classes do not require WooCommerce.
 - **`includes/REST/`**: REST API controllers under `/wp-json/academy/v1/` (`courses`, `courses/{id}`, `me/courses`, `me/quizzes`, `me/certificates`, `me/purchases`, `me/entitlements`, `webhooks/stripe`, `webhooks/airwallex`).
-- **`database/migrations/`**: 12 schema migrations (`002` through `013`) tracked in `{$wpdb->prefix}academy_migrations`.
+- **`database/migrations/`**: 13 schema migrations (`002` through `014`) tracked in `{$wpdb->prefix}academy_migrations`.
 
 ## Core LMS Invariants
 
@@ -19,6 +19,14 @@ A modular Learning Management System (LMS) plugin for WordPress built around PSR
 - **Scoped purchases**: a lesson purchase unlocks only that lesson; a course purchase unlocks all lessons belonging to that course.
 - **Free lessons**: accessible without purchase.
 - **Opt-in uninstall**: `uninstall.php` removes tables, options, roles, and capabilities only when `wp_academy_remove_data_on_uninstall` is explicitly set to `1`.
+
+## Course Media & Live Sessions
+
+- Lessons support YouTube, Vimeo, WordPress-hosted video, and registered WordPress oEmbed providers. Video sources are stored separately from lesson text and rendered through the learner pathway.
+- Courses and topics support featured images and preview videos. Topic media and scheduled learner join links are shown in the course curriculum.
+- Connect the site-owner Zoom and Google accounts in **WP Academy → Meetings**. Zoom uses the `user:read:user` and `meeting:write:meeting` OAuth scopes; Google requires the Calendar API and Calendar event/account email access. Configure each OAuth app with the redirect URI shown on that settings page.
+- Zoom meetings and Google Calendar events are created, updated, and removed with their topic. Only the learner join URL is stored for display; provider host/start URLs are not exposed to learners.
+- Schema migration `014` runs automatically on plugin upgrade; no deactivation/reactivation is required.
 
 ## Shortcodes & Endpoints
 

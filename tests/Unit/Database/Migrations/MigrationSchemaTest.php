@@ -15,6 +15,7 @@ use WPAcademy\Database\Migrations\Migration_003_CreatePurchasesTable;
 use WPAcademy\Database\Migrations\Migration_004_CreateEntitlementsTable;
 use WPAcademy\Database\Migrations\Migration_005_CreateProgressTable;
 use WPAcademy\Database\Migrations\Migration_006_CreateCompletionsTable;
+use WPAcademy\Database\Migrations\Migration_014_AddSectionMediaAndMeetingFields;
 
 class MigrationSchemaTest extends TestCase
 {
@@ -128,5 +129,22 @@ class MigrationSchemaTest extends TestCase
         $this->assertStringContainsString('wp_academy_completions', $sql);
         $this->assertStringContainsString('UNIQUE KEY user_course (user_id, course_id)', $sql);
         $this->assertStringContainsString('completed_at', $sql);
+    }
+
+    public function testSectionMediaAndMeetingMigrationAddsRequiredColumns()
+    {
+        global $capturedDbDeltaSql;
+        $capturedDbDeltaSql = '';
+        $this->createMockWpdb($capturedDbDeltaSql);
+
+        $migration = new Migration_014_AddSectionMediaAndMeetingFields();
+        $this->assertSame('014', $migration->getVersion());
+        $migration->up();
+
+        $this->assertStringContainsString('wp_academy_sections', $capturedDbDeltaSql);
+        $this->assertStringContainsString('featured_image_id BIGINT UNSIGNED', $capturedDbDeltaSql);
+        $this->assertStringContainsString('preview_video_provider VARCHAR(32)', $capturedDbDeltaSql);
+        $this->assertStringContainsString('meeting_external_id VARCHAR(191)', $capturedDbDeltaSql);
+        $this->assertStringContainsString('meeting_url VARCHAR(2048)', $capturedDbDeltaSql);
     }
 }

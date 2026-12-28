@@ -65,6 +65,28 @@ class Activator
     }
 
     /**
+     * Run migrations when an existing installation is upgraded.
+     *
+     * @return void
+     */
+    public static function maybeUpgrade(): void
+    {
+        $installedVersion = (string) get_option('wp_academy_core_version', '');
+        if ($installedVersion === '' || version_compare($installedVersion, WP_ACADEMY_CORE_VERSION, '>=')) {
+            return;
+        }
+
+        global $wpdb;
+
+        $registry = new MigrationRegistry();
+        static::registerMigrations($registry);
+        $manager = new MigrationManager($wpdb, $registry);
+        $manager->runPending();
+
+        update_option('wp_academy_core_version', WP_ACADEMY_CORE_VERSION);
+    }
+
+    /**
      * Capabilities granted to instructors for managing their own academy content.
      *
      * @var string[]
@@ -176,5 +198,8 @@ class Activator
 
         // Phase 9Q.1: Certificate Templates Schema Migration
         $registry->register(new \WPAcademy\Database\Migrations\Migration_013_CreateCertificateTemplatesTable());
+
+        // Course media and live-session schema.
+        $registry->register(new \WPAcademy\Database\Migrations\Migration_014_AddSectionMediaAndMeetingFields());
     }
 }

@@ -13,7 +13,7 @@
  * Plugin Name:       WP Academy Core
  * Plugin URI:        https://wpacademy.dev
  * Description:       A modular Learning Management System for WordPress. Create courses with flexible lesson pricing: free or paid, individually or as a complete course.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            WP Academy
@@ -36,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @var string
  */
-define( 'WP_ACADEMY_CORE_VERSION', '0.1.0' );
+define( 'WP_ACADEMY_CORE_VERSION', '0.2.0' );
 
 /**
  * Absolute path to the main plugin file.

@@ -17,6 +17,7 @@ use WPAcademy\Application\Configuration\ConfigurationService;
 use WPAcademy\Application\Content\ContentStructureResolver;
 use WPAcademy\Application\Enrollment\EnrollmentService;
 use WPAcademy\Application\Entitlement\EntitlementService;
+use WPAcademy\Application\Media\VideoMediaRenderer;
 use WPAcademy\Application\Purchase\PurchaseService;
 use WPAcademy\Application\Quiz\QuizService;
 use WPAcademy\Content\CoursePostType;
@@ -78,14 +79,14 @@ class FrontendPagesController
             'wp-academy-frontend',
             plugins_url('assets/css/frontend.css', $this->pluginDir . 'wp-academy-core.php'),
             [],
-            '2.0.0'
+            '2.0.2'
         );
 
         wp_register_script(
             'wp-academy-frontend-checkout',
             plugins_url('assets/js/frontend-checkout.js', $this->pluginDir . 'wp-academy-core.php'),
             [],
-            '2.0.0',
+            '2.0.1',
             true
         );
     }
@@ -235,6 +236,8 @@ class FrontendPagesController
     {
         $post = get_post($courseId);
         $sections = $this->structureResolver->getSectionsForCourse($courseId);
+        $userId = get_current_user_id();
+        $hasAccess = $userId > 0 ? $this->accessManager->canAccessCourse($userId, $courseId) : false;
         $sectionIds = array_map(static fn ($s) => (int) $s->getId(), $sections);
         $lessonsBySection = !empty($sectionIds) ? $this->structureResolver->getLessonsForSections($sectionIds) : [];
         $quizzesBySection = !empty($sectionIds) ? $this->quizService->getQuizzesForSections($sectionIds) : [];
@@ -258,6 +261,19 @@ class FrontendPagesController
                 'id'          => $sId,
                 'title'       => $section->getTitle(),
                 'description' => $section->getDescription(),
+                'featured_image_url' => $section->getFeaturedImageId() > 0
+                    ? (wp_get_attachment_image_url($section->getFeaturedImageId(), 'large') ?: '')
+                    : '',
+                'preview_video_html' => VideoMediaRenderer::render(
+                    $section->getPreviewVideoProvider(),
+                    $section->getPreviewVideoUrl(),
+                    $section->getPreviewVideoAttachmentId()
+                ),
+                'meeting_url' => $hasAccess ? $section->getMeetingUrl() : '',
+                'meeting_time' => $hasAccess
+                    ? $this->formatMeetingTime($section->getMeetingStartAt(), $section->getMeetingTimezone())
+                    : '',
+                'meeting_timezone' => $hasAccess ? $section->getMeetingTimezone() : '',
                 'lessons'     => $lessons,
                 'quiz'        => $quiz ? [
                     'id'    => $quiz->getId(),
@@ -274,8 +290,6 @@ class FrontendPagesController
         $prereqEnabled = get_option('wp_academy_enable_prerequisites', false) && get_post_meta($courseId, '_wp_academy_prerequisite_enabled', true) === '1';
         $prereqCourseId = $prereqEnabled ? (int) get_post_meta($courseId, '_wp_academy_prerequisite_course_id', true) : 0;
 
-        $userId = get_current_user_id();
-        $hasAccess = $userId > 0 ? $this->accessManager->canAccessCourse($userId, $courseId) : false;
         $isEnrolled = false;
         if ($userId > 0) {
             foreach ($this->enrollmentService->getEnrollmentsForStudent($userId) as $enr) {
@@ -294,6 +308,11 @@ class FrontendPagesController
             'content'        => $post ? apply_filters('the_content', $post->post_content) : '',
             'excerpt'        => $post ? $post->post_excerpt : '',
             'thumb_url'      => get_the_post_thumbnail_url($courseId, 'large') ?: '',
+            'preview_video_html' => VideoMediaRenderer::render(
+                (string) get_post_meta($courseId, '_wp_academy_preview_video_provider', true),
+                (string) get_post_meta($courseId, '_wp_academy_preview_video_url', true),
+                (int) get_post_meta($courseId, '_wp_academy_preview_video_attachment_id', true)
+            ),
             'instructor'     => $author ? $author->display_name : '',
             'curriculum'     => $curriculum,
             'section_count'  => count($sections),
@@ -312,6 +331,22 @@ class FrontendPagesController
             'dashboard_url'  => self::getDashboardUrl(),
             'login_url'      => wp_login_url(get_permalink($courseId) ?: home_url('/')),
         ];
+    }
+
+    private function formatMeetingTime(string $startAt, string $timezone): string
+    {
+        if ($startAt === '' || $timezone === '') {
+            return '';
+        }
+
+        try {
+            $date = new \DateTimeImmutable($startAt, new \DateTimeZone($timezone));
+        } catch (\Exception $e) {
+            return '';
+        }
+
+        $format = trim((string) get_option('date_format', 'F j, Y') . ' ' . (string) get_option('time_format', 'g:i a'));
+        return wp_date($format, $date->getTimestamp(), new \DateTimeZone($timezone));
     }
 
     /**

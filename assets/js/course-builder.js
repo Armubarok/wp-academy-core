@@ -9,7 +9,8 @@
         courseId: parseInt(wpaBuilder.course_id || '0', 10),
         activeTab: 'curriculum',
         data: null,
-        modal: null
+        modal: null,
+        modalFocusReturn: null
     };
 
     var root = document.getElementById('wpa-course-builder-root');
@@ -78,19 +79,31 @@
 
     function collectCourseFields(overrideStatus) {
         var c = state.data.course;
+        var value = function (id, fallback) {
+            var field = document.getElementById(id);
+            return field ? field.value : fallback;
+        };
+        var checked = function (id, fallback) {
+            var field = document.getElementById(id);
+            return field ? field.checked : fallback;
+        };
+        var selectedPricing = document.querySelector('input[name="wpa_b_pmode"]:checked');
         return {
             course_id: state.courseId,
             title: (document.getElementById('wpa-b-title') ? document.getElementById('wpa-b-title').value : c.title).trim(),
-            description: c.description || '',
-            excerpt: c.excerpt || '',
+            description: value('wpa-b-desc', c.description || ''),
+            excerpt: value('wpa-b-excerpt', c.excerpt || ''),
             status: overrideStatus || c.status || 'draft',
             thumbnail_id: c.thumbnail_id || 0,
-            pricing_mode: c.pricing_mode || 'paid',
-            price: c.price || 0,
-            cert_enabled: c.cert_enabled ? 1 : 0,
-            cert_template_id: c.cert_template_id || 0,
-            prereq_enabled: c.prereq_enabled ? 1 : 0,
-            prereq_course_id: c.prereq_course_id || 0
+            preview_video_provider: value('wpa-b-preview-video-provider', c.preview_video_provider || ''),
+            preview_video_url: value('wpa-b-preview-video-url', c.preview_video_url || ''),
+            preview_video_attachment_id: value('wpa-b-preview-video-attachment-id', c.preview_video_attachment_id || 0),
+            pricing_mode: selectedPricing ? selectedPricing.value : (c.pricing_mode || 'paid'),
+            price: value('wpa-b-price', c.price || 0),
+            cert_enabled: checked('wpa-b-cert-en', c.cert_enabled) ? 1 : 0,
+            cert_template_id: value('wpa-b-cert-tpl', c.cert_template_id || 0),
+            prereq_enabled: checked('wpa-b-prereq-en', c.prereq_enabled) ? 1 : 0,
+            prereq_course_id: value('wpa-b-prereq-id', c.prereq_course_id || 0)
         };
     }
 
@@ -128,7 +141,21 @@
     function openTopicModal(section) {
         state.modal = {
             type: 'topic',
-            section: section || { id: 0, title: '', description: '', sort_order: (state.data.sections.length + 1) }
+            section: section || {
+                id: 0,
+                title: '',
+                description: '',
+                sort_order: (state.data.sections.length + 1),
+                featured_image_id: 0,
+                featured_image_url: '',
+                preview_video_provider: '',
+                preview_video_url: '',
+                preview_video_attachment_id: 0,
+                meeting_provider: '',
+                meeting_start_at: '',
+                meeting_duration: 60,
+                meeting_timezone: ''
+            }
         };
         renderModal();
     }
@@ -142,6 +169,9 @@
                 title: '',
                 content: '',
                 status: 'publish',
+                video_provider: '',
+                video_url: '',
+                video_attachment_id: 0,
                 sort_order: 1,
                 pricing_mode: 'inherit',
                 price: 0,
@@ -169,12 +199,99 @@
         state.modal = null;
         var existing = document.getElementById('wpa-builder-modal');
         if (existing) existing.remove();
+        if (state.modalFocusReturn && typeof state.modalFocusReturn.focus === 'function') {
+            state.modalFocusReturn.focus();
+        }
+        state.modalFocusReturn = null;
+    }
+
+    function videoSourceControls(prefix, provider, url, attachmentId) {
+        var sourceOptions = [
+            ['', 'No video'],
+            ['youtube', 'YouTube'],
+            ['vimeo', 'Vimeo'],
+            ['oembed', 'Other supported video URL'],
+            ['self_hosted', 'Self-hosted video']
+        ];
+        var html = '<div class="wpa-video-source-fields">';
+        html += '<div class="wpa-field"><label for="' + prefix + '-video-provider">Video source</label><select id="' + prefix + '-video-provider">';
+        sourceOptions.forEach(function (option) {
+            html += '<option value="' + option[0] + '"' + (provider === option[0] ? ' selected' : '') + '>' + option[1] + '</option>';
+        });
+        html += '</select></div>';
+        html += '<div class="wpa-field" id="' + prefix + '-video-url-wrap"><label for="' + prefix + '-video-url">Video URL</label><input id="' + prefix + '-video-url" type="url" value="' + esc(url) + '" placeholder="https://"></div>';
+        html += '<div class="wpa-field" id="' + prefix + '-video-upload-wrap"><label>Media Library video</label>';
+        html += '<input type="hidden" id="' + prefix + '-video-attachment-id" value="' + esc(attachmentId || 0) + '">';
+        html += '<div class="wpa-action-row"><button type="button" class="wpa-btn wpa-btn-secondary" data-pick-video="' + prefix + '">Select Video</button>';
+        if (attachmentId) html += '<span class="wpa-selected-media">Video selected (ID ' + esc(attachmentId) + ')</span><button type="button" class="wpa-btn wpa-btn-secondary" data-clear-video="' + prefix + '">Remove</button>';
+        html += '</div></div></div>';
+        return html;
+    }
+
+    function bindVideoSourceControls(container, prefix, source, providerKey, urlKey, attachmentKey, rerender) {
+        var provider = document.getElementById(prefix + '-video-provider');
+        var url = document.getElementById(prefix + '-video-url');
+        var attachment = document.getElementById(prefix + '-video-attachment-id');
+        var urlWrap = document.getElementById(prefix + '-video-url-wrap');
+        var uploadWrap = document.getElementById(prefix + '-video-upload-wrap');
+        if (!provider || !url || !attachment) return;
+
+        function syncSourceControls() {
+            var isSelfHosted = provider.value === 'self_hosted';
+            var hasSource = provider.value !== '';
+            urlWrap.hidden = !hasSource || isSelfHosted;
+            uploadWrap.hidden = !isSelfHosted;
+            source[providerKey] = provider.value;
+            source[urlKey] = url.value.trim();
+            source[attachmentKey] = parseInt(attachment.value || '0', 10);
+        }
+
+        provider.addEventListener('change', syncSourceControls);
+        url.addEventListener('input', syncSourceControls);
+        syncSourceControls();
+
+        var pick = container.querySelector('[data-pick-video="' + prefix + '"]');
+        if (pick) {
+            pick.addEventListener('click', function () {
+                if (typeof wp === 'undefined' || !wp.media) {
+                    toast('The WordPress Media Library is unavailable.', true);
+                    return;
+                }
+                var frame = wp.media({
+                    title: 'Select Course Video',
+                    button: { text: 'Use Video' },
+                    library: { type: 'video' },
+                    multiple: false
+                });
+                frame.on('select', function () {
+                    var selected = frame.state().get('selection').first().toJSON();
+                    if (!selected.mime || selected.mime.indexOf('video/') !== 0) {
+                        toast('Select a video file from the Media Library.', true);
+                        return;
+                    }
+                    source[providerKey] = 'self_hosted';
+                    source[urlKey] = '';
+                    source[attachmentKey] = selected.id;
+                    rerender();
+                });
+                frame.open();
+            });
+        }
+
+        var clear = container.querySelector('[data-clear-video="' + prefix + '"]');
+        if (clear) {
+            clear.addEventListener('click', function () {
+                source[attachmentKey] = 0;
+                rerender();
+            });
+        }
     }
 
     function renderModal() {
         var existing = document.getElementById('wpa-builder-modal');
         if (existing) existing.remove();
         if (!state.modal) return;
+        if (!state.modalFocusReturn) state.modalFocusReturn = document.activeElement;
 
         var backdrop = document.createElement('div');
         backdrop.id = 'wpa-builder-modal';
@@ -183,28 +300,63 @@
             if (e.target === backdrop) closeModal();
         });
 
-        var html = '<div class="wpa-modal-panel" role="dialog" aria-modal="true">';
+        var html = '<div class="wpa-modal-panel" role="dialog" aria-modal="true" aria-labelledby="wpa-modal-title">';
 
         if (state.modal.type === 'topic') {
             var s = state.modal.section;
-            html += '<div class="wpa-modal-head"><h2>' + (s.id > 0 ? 'Edit Topic' : 'Add Topic') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
+            html += '<div class="wpa-modal-head"><h2 id="wpa-modal-title">' + (s.id > 0 ? 'Edit Topic' : 'Add Topic') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
             html += '<div class="wpa-modal-body">';
             html += '<div class="wpa-field"><label for="wpa-m-topic-title">Topic Title</label><input id="wpa-m-topic-title" type="text" value="' + esc(s.title) + '" placeholder="e.g. Module 1: Getting Started"></div>';
             html += '<div class="wpa-field"><label for="wpa-m-topic-desc">Summary (optional)</label><textarea id="wpa-m-topic-desc" rows="3">' + esc(s.description) + '</textarea></div>';
+            html += '<div class="wpa-field"><label>Featured Image</label>';
+            if (s.featured_image_url) html += '<img src="' + esc(s.featured_image_url) + '" alt="" class="wpa-thumb-preview">';
+            html += '<input type="hidden" id="wpa-m-topic-image-id" value="' + esc(s.featured_image_id || 0) + '"><div class="wpa-action-row"><button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-m-topic-pick-image">' + (s.featured_image_id ? 'Change Image' : 'Select Image') + '</button>';
+            if (s.featured_image_id) html += '<button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-m-topic-clear-image">Remove</button>';
+            html += '</div></div>';
+            html += videoSourceControls('wpa-m-topic-preview', s.preview_video_provider || '', s.preview_video_url || '', s.preview_video_attachment_id || 0);
+            var zoomStatus = (wpaBuilder.meeting_providers || {}).zoom || {};
+            var googleStatus = (wpaBuilder.meeting_providers || {}).google || {};
+            html += '<div class="wpa-meeting-fields">';
+            html += '<div class="wpa-field"><label for="wpa-m-topic-meeting-provider">Live session</label><select id="wpa-m-topic-meeting-provider">';
+            html += '<option value="">No live session</option>';
+            html += '<option value="zoom"' + (s.meeting_provider === 'zoom' ? ' selected' : '') + '>Zoom' + (zoomStatus.connected ? ' - connected' : ' - not connected') + '</option>';
+            html += '<option value="google"' + (s.meeting_provider === 'google' ? ' selected' : '') + '>Google Meet' + (googleStatus.connected ? ' - connected' : ' - not connected') + '</option>';
+            html += '</select></div>';
+            if ((!zoomStatus.connected || !googleStatus.connected) && wpaBuilder.can_manage_meetings) {
+                html += '<p class="description">Connect an account in <a href="' + esc(wpaBuilder.meetings_url) + '">WP Academy &rarr; Meetings</a> before creating a session.</p>';
+            } else if ((!zoomStatus.connected || !googleStatus.connected) && !wpaBuilder.can_manage_meetings) {
+                html += '<p class="description">Ask a site administrator to connect Zoom or Google Meet in WP Academy settings.</p>';
+            }
+            html += '<div id="wpa-m-topic-meeting-schedule" class="wpa-modal-field-grid"' + (s.meeting_provider ? '' : ' hidden') + '>';
+            html += '<div class="wpa-field"><label for="wpa-m-topic-meeting-start">Start date and time</label><input id="wpa-m-topic-meeting-start" type="datetime-local" value="' + esc(s.meeting_start_at || '') + '"></div>';
+            html += '<div class="wpa-field"><label for="wpa-m-topic-meeting-duration">Duration</label><select id="wpa-m-topic-meeting-duration">';
+            [15, 30, 45, 60, 90, 120, 180, 240].forEach(function (minutes) {
+                html += '<option value="' + minutes + '"' + (parseInt(s.meeting_duration || 60, 10) === minutes ? ' selected' : '') + '>' + minutes + ' minutes</option>';
+            });
+            html += '</select></div>';
+            html += '<div class="wpa-field"><label for="wpa-m-topic-meeting-timezone">Timezone</label><input id="wpa-m-topic-meeting-timezone" type="text" value="' + esc(s.meeting_timezone || wpaBuilder.timezone || 'UTC') + '" placeholder="America/New_York"></div>';
+            html += '</div>';
+            if (s.meeting_url) {
+                html += '<p class="description">Current learner join link: <a href="' + esc(s.meeting_url) + '" target="_blank" rel="noopener noreferrer">Open meeting</a></p>';
+            } else if (s.meeting_status === 'pending') {
+                html += '<p class="description">The calendar event is saved; Google is still preparing its Meet link.</p>';
+            }
+            html += '</div>';
             html += '<div class="wpa-field"><label for="wpa-m-topic-sort">Order</label><input id="wpa-m-topic-sort" type="number" min="1" value="' + esc(s.sort_order || 1) + '"></div>';
             html += '</div>';
             html += '<div class="wpa-modal-foot"><button type="button" class="wpa-btn wpa-btn-secondary" data-close-modal>Cancel</button><button type="button" class="wpa-btn wpa-btn-primary" id="wpa-m-save-topic">Save Topic</button></div>';
         } else if (state.modal.type === 'lesson') {
             var l = state.modal.lesson;
-            html += '<div class="wpa-modal-head"><h2>' + (l.id > 0 ? 'Edit Lesson' : 'Add Lesson') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
+            html += '<div class="wpa-modal-head"><h2 id="wpa-modal-title">' + (l.id > 0 ? 'Edit Lesson' : 'Add Lesson') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
             html += '<div class="wpa-modal-body">';
             html += '<div class="wpa-field"><label for="wpa-m-lesson-title">Lesson Title</label><input id="wpa-m-lesson-title" type="text" value="' + esc(l.title) + '" placeholder="Lesson title"></div>';
-            html += '<div class="wpa-field"><label for="wpa-m-lesson-content">Lesson Content</label><textarea id="wpa-m-lesson-content" rows="7" placeholder="Write lesson content or embed video HTML...">' + esc(l.content) + '</textarea></div>';
-            html += '<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">';
+            html += videoSourceControls('wpa-m-lesson-video', l.video_provider || '', l.video_url || '', l.video_attachment_id || 0);
+            html += '<div class="wpa-field"><label for="wpa-m-lesson-content">Lesson Content</label><textarea id="wpa-m-lesson-content" rows="7" placeholder="Write lesson notes or instructions...">' + esc(l.content) + '</textarea></div>';
+            html += '<div class="wpa-modal-field-grid">';
             html += '<div class="wpa-field"><label for="wpa-m-lesson-pricing">Access Mode</label><select id="wpa-m-lesson-pricing"><option value="inherit"' + (l.pricing_mode === 'inherit' ? ' selected' : '') + '>Inherit Course</option><option value="free"' + (l.pricing_mode === 'free' ? ' selected' : '') + '>Free Preview</option><option value="paid"' + (l.pricing_mode === 'paid' ? ' selected' : '') + '>Individual Paid</option></select></div>';
             html += '<div class="wpa-field"><label for="wpa-m-lesson-price">Individual Price</label><input id="wpa-m-lesson-price" type="number" step="0.01" min="0" value="' + esc(l.price || 0) + '"></div>';
             html += '</div>';
-            html += '<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">';
+            html += '<div class="wpa-modal-field-grid">';
             html += '<div class="wpa-field"><label for="wpa-m-lesson-status">Status</label><select id="wpa-m-lesson-status"><option value="publish"' + (l.status === 'publish' ? ' selected' : '') + '>Published</option><option value="draft"' + (l.status === 'draft' ? ' selected' : '') + '>Draft</option></select></div>';
             html += '<div class="wpa-field"><label for="wpa-m-lesson-sort">Sort Order</label><input id="wpa-m-lesson-sort" type="number" min="1" value="' + esc(l.sort_order || 1) + '"></div>';
             html += '</div>';
@@ -218,7 +370,7 @@
             html += '<div class="wpa-modal-foot"><button type="button" class="wpa-btn wpa-btn-secondary" data-close-modal>Cancel</button><button type="button" class="wpa-btn wpa-btn-primary" id="wpa-m-save-lesson">Save Lesson</button></div>';
         } else if (state.modal.type === 'quiz') {
             var q = state.modal.quiz;
-            html += '<div class="wpa-modal-head"><h2>' + (q.id > 0 ? 'Edit Quiz' : 'Add Quiz') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
+            html += '<div class="wpa-modal-head"><h2 id="wpa-modal-title">' + (q.id > 0 ? 'Edit Quiz' : 'Add Quiz') + '</h2><button type="button" class="wpa-btn wpa-btn-secondary wpa-btn-sm" data-close-modal>Close</button></div>';
             html += '<div class="wpa-modal-body">';
             html += '<div class="wpa-field"><label for="wpa-m-quiz-title">Quiz Title</label><input id="wpa-m-quiz-title" type="text" value="' + esc(q.title) + '" placeholder="e.g. Module 1 Assessment"></div>';
             html += '<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">';
@@ -255,12 +407,48 @@
         html += '</div>';
         backdrop.innerHTML = html;
         document.body.appendChild(backdrop);
+        var firstControl = backdrop.querySelector('.wpa-modal-panel input:not([type="hidden"]), .wpa-modal-panel select, .wpa-modal-panel textarea, .wpa-modal-panel button');
+        if (firstControl) firstControl.focus();
 
         backdrop.querySelectorAll('[data-close-modal]').forEach(function (b) {
             b.addEventListener('click', closeModal);
         });
 
         if (state.modal.type === 'topic') {
+            var topicImagePick = document.getElementById('wpa-m-topic-pick-image');
+            if (topicImagePick) {
+                topicImagePick.addEventListener('click', function () {
+                    if (typeof wp === 'undefined' || !wp.media) {
+                        toast('The WordPress Media Library is unavailable.', true);
+                        return;
+                    }
+                    var frame = wp.media({ title: 'Select Topic Image', button: { text: 'Use Image' }, library: { type: 'image' }, multiple: false });
+                    frame.on('select', function () {
+                        var image = frame.state().get('selection').first().toJSON();
+                        state.modal.section.featured_image_id = image.id;
+                        state.modal.section.featured_image_url = (image.sizes && image.sizes.medium ? image.sizes.medium.url : image.url);
+                        renderModal();
+                    });
+                    frame.open();
+                });
+            }
+            var topicImageClear = document.getElementById('wpa-m-topic-clear-image');
+            if (topicImageClear) {
+                topicImageClear.addEventListener('click', function () {
+                    state.modal.section.featured_image_id = 0;
+                    state.modal.section.featured_image_url = '';
+                    renderModal();
+                });
+            }
+            bindVideoSourceControls(backdrop, 'wpa-m-topic-preview', state.modal.section, 'preview_video_provider', 'preview_video_url', 'preview_video_attachment_id', renderModal);
+            var meetingProvider = document.getElementById('wpa-m-topic-meeting-provider');
+            var meetingSchedule = document.getElementById('wpa-m-topic-meeting-schedule');
+            if (meetingProvider && meetingSchedule) {
+                meetingProvider.addEventListener('change', function () {
+                    meetingSchedule.hidden = meetingProvider.value === '';
+                    state.modal.section.meeting_provider = meetingProvider.value;
+                });
+            }
             document.getElementById('wpa-m-save-topic').addEventListener('click', function () {
                 var title = document.getElementById('wpa-m-topic-title').value.trim();
                 var desc = document.getElementById('wpa-m-topic-desc').value;
@@ -272,7 +460,15 @@
                         section_id: state.modal.section.id,
                         title: title,
                         description: desc,
-                        sort_order: sort
+                        sort_order: sort,
+                        featured_image_id: document.getElementById('wpa-m-topic-image-id').value,
+                        preview_video_provider: document.getElementById('wpa-m-topic-preview-video-provider').value,
+                        preview_video_url: document.getElementById('wpa-m-topic-preview-video-url').value,
+                        preview_video_attachment_id: document.getElementById('wpa-m-topic-preview-video-attachment-id').value,
+                        meeting_provider: meetingProvider ? meetingProvider.value : '',
+                        meeting_start_at: document.getElementById('wpa-m-topic-meeting-start') ? document.getElementById('wpa-m-topic-meeting-start').value : '',
+                        meeting_duration: document.getElementById('wpa-m-topic-meeting-duration') ? document.getElementById('wpa-m-topic-meeting-duration').value : 60,
+                        meeting_timezone: document.getElementById('wpa-m-topic-meeting-timezone') ? document.getElementById('wpa-m-topic-meeting-timezone').value : ''
                     });
                 }).then(function (data) {
                     state.data = data;
@@ -282,6 +478,7 @@
                 }).catch(function (err) { toast(err.message, true); });
             });
         } else if (state.modal.type === 'lesson') {
+            bindVideoSourceControls(backdrop, 'wpa-m-lesson-video', state.modal.lesson, 'video_provider', 'video_url', 'video_attachment_id', renderModal);
             document.getElementById('wpa-m-save-lesson').addEventListener('click', function () {
                 var title = document.getElementById('wpa-m-lesson-title').value.trim();
                 if (!title) { toast('Enter a lesson title.', true); return; }
@@ -291,6 +488,9 @@
                     lesson_id: state.modal.lesson.id,
                     title: title,
                     content: document.getElementById('wpa-m-lesson-content').value,
+                    video_provider: document.getElementById('wpa-m-lesson-video-video-provider').value,
+                    video_url: document.getElementById('wpa-m-lesson-video-video-url').value,
+                    video_attachment_id: document.getElementById('wpa-m-lesson-video-video-attachment-id').value,
                     pricing_mode: document.getElementById('wpa-m-lesson-pricing').value,
                     price: document.getElementById('wpa-m-lesson-price').value,
                     status: document.getElementById('wpa-m-lesson-status').value,
@@ -460,6 +660,7 @@
             html += '<div class="wpa-action-row"><button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-b-pick-thumb">' + (c.thumbnail_url ? 'Change Image' : 'Select Image') + '</button>';
             if (c.thumbnail_id) html += '<button type="button" class="wpa-btn wpa-btn-secondary" id="wpa-b-clear-thumb">Remove</button>';
             html += '</div></div>';
+            html += videoSourceControls('wpa-b-preview', c.preview_video_provider || '', c.preview_video_url || '', c.preview_video_attachment_id || 0);
             html += '<div class="wpa-field"><label><input type="checkbox" id="wpa-b-cert-en"' + (c.cert_enabled ? ' checked' : '') + '> Enable Certificate Issuance</label></div>';
             html += '<div class="wpa-field"><label for="wpa-b-cert-tpl">Certificate Template</label><select id="wpa-b-cert-tpl"><option value="0">Select template</option>';
             d.templates.forEach(function (tpl) {
@@ -653,6 +854,7 @@
                 render();
             });
         }
+        bindVideoSourceControls(root, 'wpa-b-preview', c, 'preview_video_provider', 'preview_video_url', 'preview_video_attachment_id', render);
 
         root.querySelectorAll('input[name="wpa_b_pmode"]').forEach(function (r) {
             r.addEventListener('change', function () {
@@ -684,6 +886,22 @@
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && state.modal) {
             closeModal();
+            return;
+        }
+        if (e.key === 'Tab' && state.modal) {
+            var dialog = document.querySelector('#wpa-builder-modal .wpa-modal-panel');
+            if (!dialog) return;
+            var focusable = dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+            if (!focusable.length) return;
+            var first = focusable[0];
+            var last = focusable[focusable.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+            }
         }
     });
 

@@ -112,6 +112,20 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                                         <?php if (!empty($sec['description'])): ?>
                                             <p class="wpa-muted wpa-acc-desc"><?php echo esc_html((string) $sec['description']); ?></p>
                                         <?php endif; ?>
+                                        <?php if (!empty($sec['featured_image_url'])): ?>
+                                            <img class="wpa-topic-featured-image" src="<?php echo esc_url((string) $sec['featured_image_url']); ?>" alt="<?php echo esc_attr((string) $sec['title']); ?>" loading="lazy">
+                                        <?php endif; ?>
+                                        <?php if (!empty($sec['preview_video_html'])): ?>
+                                            <?php echo $sec['preview_video_html']; ?>
+                                        <?php endif; ?>
+                                        <?php if (!empty($sec['meeting_time'])): ?>
+                                            <p class="wpa-muted"><?php echo esc_html(sprintf(__('Live session: %s (%s)', 'wp-academy-core'), (string) $sec['meeting_time'], (string) $sec['meeting_timezone'])); ?></p>
+                                        <?php endif; ?>
+                                        <?php if (!empty($sec['meeting_url'])): ?>
+                                            <div class="wpa-topic-meeting">
+                                                <a href="<?php echo esc_url((string) $sec['meeting_url']); ?>" class="wpa-btn" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Join live session', 'wp-academy-core'); ?></a>
+                                            </div>
+                                        <?php endif; ?>
                                         <ul class="wpa-curriculum-rows">
                                             <?php foreach ($sec['lessons'] as $lesson): ?>
                                                 <li>
@@ -148,6 +162,12 @@ $priceLabel = $isFree ? __('Free', 'wp-academy-core') : $currency . ' ' . number
                         <img src="<?php echo esc_url((string) $ctx['thumb_url']); ?>" alt="<?php echo esc_attr($title); ?>" class="wpa-enroll-thumb" width="640" height="360">
                     <?php else: ?>
                         <div class="wpa-enroll-thumb wpa-course-card-thumb-fallback" aria-hidden="true"><?php echo esc_html(mb_substr($title, 0, 28)); ?></div>
+                    <?php endif; ?>
+                    <?php if (!empty($ctx['preview_video_html'])): ?>
+                        <details class="wpa-course-preview">
+                            <summary><?php esc_html_e('Watch course preview', 'wp-academy-core'); ?></summary>
+                            <?php echo $ctx['preview_video_html']; ?>
+                        </details>
                     <?php endif; ?>
                     <div class="wpa-enroll-body">
                         <div class="wpa-price-display"><?php echo esc_html($priceLabel); ?></div>

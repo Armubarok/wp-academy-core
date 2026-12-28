@@ -12,6 +12,7 @@ namespace WPAcademy\Application\Admin;
 use WPAcademy\Application\Certificate\CertificateTemplateService;
 use WPAcademy\Application\Content\PricingValidator;
 use WPAcademy\Application\Enrollment\EnrollmentService;
+use WPAcademy\Application\Media\VideoMediaRenderer;
 use WPAcademy\Application\Quiz\QuestionOptionService;
 use WPAcademy\Application\Quiz\QuestionService;
 use WPAcademy\Application\Quiz\QuizService;
@@ -19,6 +20,8 @@ use WPAcademy\Application\Section\SectionService;
 use WPAcademy\Content\CoursePostType;
 use WPAcademy\Content\LessonPostType;
 use WPAcademy\Content\QuizPostType;
+use WPAcademy\Domain\Section\Section;
+use WPAcademy\Infrastructure\Meeting\MeetingProviderService;
 
 class CourseBuilderAdmin
 {
@@ -32,6 +35,7 @@ class CourseBuilderAdmin
     private CertificateTemplateService $templateService;
     private EnrollmentService $enrollmentService;
     private PricingValidator $pricingValidator;
+    private ?MeetingProviderService $meetingProviderService;
 
     public function __construct(
         InstructorAuthorization $authorization,
@@ -40,7 +44,8 @@ class CourseBuilderAdmin
         QuestionService $questionService,
         QuestionOptionService $questionOptionService,
         CertificateTemplateService $templateService,
-        EnrollmentService $enrollmentService
+        EnrollmentService $enrollmentService,
+        ?MeetingProviderService $meetingProviderService = null
     ) {
         $this->authorization = $authorization;
         $this->sectionService = $sectionService;
@@ -50,11 +55,15 @@ class CourseBuilderAdmin
         $this->templateService = $templateService;
         $this->enrollmentService = $enrollmentService;
         $this->pricingValidator = new PricingValidator();
+        $this->meetingProviderService = $meetingProviderService;
     }
 
     public function init(): void
     {
         add_action('admin_enqueue_scripts', [$this, 'enqueueAssets']);
+        add_action('load-edit.php', [$this, 'redirectCourseListToManager']);
+        add_action('load-post-new.php', [$this, 'redirectNewCourseToBuilder']);
+        add_action('load-post.php', [$this, 'redirectEditCourseToBuilder']);
         add_filter('post_row_actions', [$this, 'addBuilderRowAction'], 10, 2);
 
         add_action('wp_ajax_wpa_builder_load', [$this, 'ajaxLoadCourse']);
@@ -67,6 +76,65 @@ class CourseBuilderAdmin
         add_action('wp_ajax_wpa_builder_delete_lesson', [$this, 'ajaxDeleteLesson']);
         add_action('wp_ajax_wpa_builder_save_quiz', [$this, 'ajaxSaveQuiz']);
         add_action('wp_ajax_wpa_builder_delete_quiz', [$this, 'ajaxDeleteQuiz']);
+    }
+
+    public function redirectCourseListToManager(): void
+    {
+        if (
+            !$this->isGetRequest()
+            || ($_GET['post_type'] ?? '') !== CoursePostType::SLUG
+            || !current_user_can('edit_academy_courses')
+        ) {
+            return;
+        }
+
+        wp_safe_redirect(admin_url('admin.php?page=wp-academy-courses'));
+        exit;
+    }
+
+    public function redirectNewCourseToBuilder(): void
+    {
+        if (
+            !$this->isGetRequest()
+            || ($_GET['post_type'] ?? '') !== CoursePostType::SLUG
+            || !current_user_can('edit_academy_courses')
+        ) {
+            return;
+        }
+
+        wp_safe_redirect(admin_url('admin.php?page=wp-academy-course-builder'));
+        exit;
+    }
+
+    public function redirectEditCourseToBuilder(): void
+    {
+        if (!$this->isGetRequest() || !current_user_can('edit_academy_courses')) {
+            return;
+        }
+
+        $action = $_GET['action'] ?? 'edit';
+        $courseId = isset($_GET['post']) ? absint($_GET['post']) : 0;
+        if ($action !== 'edit' || $courseId < 1) {
+            return;
+        }
+
+        $course = get_post($courseId);
+        if (!$course || $course->post_type !== CoursePostType::SLUG) {
+            return;
+        }
+
+        $builderUrl = add_query_arg(
+            'course_id',
+            $courseId,
+            admin_url('admin.php?page=wp-academy-course-builder')
+        );
+        wp_safe_redirect($builderUrl);
+        exit;
+    }
+
+    private function isGetRequest(): bool
+    {
+        return strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'GET';
     }
 
     /**
@@ -98,8 +166,8 @@ class CourseBuilderAdmin
 
         if ($isBuilder) {
             wp_enqueue_media();
-            wp_enqueue_style('wp-academy-course-builder', $baseUrl . 'assets/css/course-builder.css', ['wp-academy-admin-dashboard'], '2.0.0');
-            wp_enqueue_script('wp-academy-course-builder', $baseUrl . 'assets/js/course-builder.js', [], '2.0.0', true);
+            wp_enqueue_style('wp-academy-course-builder', $baseUrl . 'assets/css/course-builder.css', ['wp-academy-admin-dashboard'], '2.1.0');
+            wp_enqueue_script('wp-academy-course-builder', $baseUrl . 'assets/js/course-builder.js', [], '2.1.0', true);
             $courseId = isset($_GET['course_id']) ? absint($_GET['course_id']) : 0;
             wp_localize_script('wp-academy-course-builder', 'wpaBuilder', [
                 'ajax_url'     => admin_url('admin-ajax.php'),
@@ -111,6 +179,13 @@ class CourseBuilderAdmin
                 'certs_url'    => admin_url('admin.php?page=wp-academy-certificates'),
                 'drip_global'  => (bool) get_option('wp_academy_enable_drip_content', false),
                 'prereq_global'=> (bool) get_option('wp_academy_enable_prerequisites', false),
+                'meetings_url' => admin_url('admin.php?page=wp-academy-meeting-integrations'),
+                'can_manage_meetings' => current_user_can('manage_academy_options'),
+                'timezone' => wp_timezone_string(),
+                'meeting_providers' => [
+                    'zoom' => $this->meetingProviderStatus('zoom'),
+                    'google' => $this->meetingProviderStatus('google'),
+                ],
             ]);
         }
     }
@@ -300,6 +375,9 @@ class CourseBuilderAdmin
                     'status'          => 'draft',
                     'thumbnail_id'    => 0,
                     'thumbnail_url'   => '',
+                    'preview_video_provider' => '',
+                    'preview_video_url' => '',
+                    'preview_video_attachment_id' => 0,
                     'pricing_mode'    => 'paid',
                     'price'           => 0,
                     'cert_enabled'    => false,
@@ -341,6 +419,9 @@ class CourseBuilderAdmin
                     'title'           => $lp->post_title,
                     'content'         => $lp->post_content,
                     'status'          => $lp->post_status,
+                    'video_provider'  => (string) get_post_meta($lp->ID, '_wp_academy_video_provider', true),
+                    'video_url'       => (string) get_post_meta($lp->ID, '_wp_academy_video_url', true),
+                    'video_attachment_id' => (int) get_post_meta($lp->ID, '_wp_academy_video_attachment_id', true),
                     'sort_order'      => (int) get_post_meta($lp->ID, '_wp_academy_sort_order', true) ?: 1,
                     'pricing_mode'    => get_post_meta($lp->ID, '_wp_academy_pricing_mode', true) ?: 'inherit',
                     'price'           => (float) get_post_meta($lp->ID, '_wp_academy_price', true),
@@ -395,6 +476,19 @@ class CourseBuilderAdmin
                 'title'       => $sec->getTitle(),
                 'description' => $sec->getDescription() ?? '',
                 'sort_order'  => $sec->getSortOrder(),
+                'featured_image_id' => $sec->getFeaturedImageId(),
+                'featured_image_url' => $sec->getFeaturedImageId() > 0
+                    ? (wp_get_attachment_image_url($sec->getFeaturedImageId(), 'medium') ?: '')
+                    : '',
+                'preview_video_provider' => $sec->getPreviewVideoProvider(),
+                'preview_video_url' => $sec->getPreviewVideoUrl(),
+                'preview_video_attachment_id' => $sec->getPreviewVideoAttachmentId(),
+                'meeting_provider' => $sec->getMeetingProvider(),
+                'meeting_url' => $sec->getMeetingUrl(),
+                'meeting_start_at' => $sec->getMeetingStartAt(),
+                'meeting_duration' => $sec->getMeetingDuration(),
+                'meeting_timezone' => $sec->getMeetingTimezone(),
+                'meeting_status' => $sec->getMeetingExternalId() !== '' && $sec->getMeetingUrl() === '' ? 'pending' : '',
                 'lessons'     => $lessons,
                 'quizzes'     => $quizzes,
             ];
@@ -439,6 +533,9 @@ class CourseBuilderAdmin
                 'status'           => $post ? $post->post_status : 'draft',
                 'thumbnail_id'     => $thumbId,
                 'thumbnail_url'    => $thumbUrl,
+                'preview_video_provider' => (string) get_post_meta($courseId, '_wp_academy_preview_video_provider', true),
+                'preview_video_url' => (string) get_post_meta($courseId, '_wp_academy_preview_video_url', true),
+                'preview_video_attachment_id' => (int) get_post_meta($courseId, '_wp_academy_preview_video_attachment_id', true),
                 'pricing_mode'     => get_post_meta($courseId, '_wp_academy_pricing_mode', true) ?: 'paid',
                 'price'            => (float) get_post_meta($courseId, '_wp_academy_price', true),
                 'cert_enabled'     => get_post_meta($courseId, '_wp_academy_certificate_enabled', true) === '1',
@@ -480,6 +577,12 @@ class CourseBuilderAdmin
             wp_send_json_error(['message' => 'Course title is required.'], 400);
         }
 
+        try {
+            $previewVideo = $this->readVideoSource('preview_video_provider', 'preview_video_url', 'preview_video_attachment_id');
+        } catch (\InvalidArgumentException $e) {
+            wp_send_json_error(['message' => $e->getMessage()], 400);
+        }
+
         if ($courseId > 0) {
             $this->guardCourseOwnership($courseId);
             $updated = wp_update_post([
@@ -513,6 +616,9 @@ class CourseBuilderAdmin
         } else {
             delete_post_thumbnail($courseId);
         }
+        update_post_meta($courseId, '_wp_academy_preview_video_provider', $previewVideo['provider']);
+        update_post_meta($courseId, '_wp_academy_preview_video_url', $previewVideo['url']);
+        update_post_meta($courseId, '_wp_academy_preview_video_attachment_id', $previewVideo['attachment_id']);
 
         $pricingMode = isset($_POST['pricing_mode']) && sanitize_key($_POST['pricing_mode']) === 'free' ? 'free' : 'paid';
         $price = isset($_POST['price']) && is_numeric($_POST['price']) ? max(0.0, (float) $_POST['price']) : 0.0;
@@ -545,6 +651,21 @@ class CourseBuilderAdmin
         $this->guardAjax();
         $courseId = isset($_POST['course_id']) ? absint($_POST['course_id']) : 0;
         $this->guardCourseOwnership($courseId);
+
+        try {
+            foreach ($this->sectionService->getSectionsByCourse($courseId) as $section) {
+                if ($section->getMeetingExternalId() === '') {
+                    continue;
+                }
+                if (!$this->meetingProviderService) {
+                    throw new \RuntimeException('The meeting integration service is unavailable; the course was not moved to trash.');
+                }
+                $this->meetingProviderService->deleteMeeting($section->getMeetingProvider(), $section->getMeetingExternalId());
+            }
+        } catch (\Throwable $e) {
+            wp_send_json_error(['message' => $e->getMessage()], 400);
+        }
+
         wp_trash_post($courseId);
         wp_send_json_success(['deleted' => true]);
     }
@@ -564,16 +685,68 @@ class CourseBuilderAdmin
         }
 
         try {
+            $featuredImageInput = $_POST['featured_image_id'] ?? 0;
+            if (!is_scalar($featuredImageInput)) {
+                throw new \InvalidArgumentException('Select a valid featured image.');
+            }
+            $featuredImageId = absint($featuredImageInput);
+            if ($featuredImageId > 0) {
+                $mimeType = get_post_mime_type($featuredImageId);
+                if (!is_string($mimeType) || strpos($mimeType, 'image/') !== 0 || !current_user_can('edit_post', $featuredImageId)) {
+                    throw new \InvalidArgumentException('Select an image from the Media Library that you are allowed to use.');
+                }
+            }
+            $previewVideo = $this->readVideoSource('preview_video_provider', 'preview_video_url', 'preview_video_attachment_id');
+            $attributes = [
+                'featured_image_id' => $featuredImageId,
+                'preview_video_provider' => $previewVideo['provider'],
+                'preview_video_url' => $previewVideo['url'],
+                'preview_video_attachment_id' => $previewVideo['attachment_id'],
+            ];
+            $meetingProviderInput = $_POST['meeting_provider'] ?? '';
+            if (!is_string($meetingProviderInput)) {
+                throw new \InvalidArgumentException('Choose a supported meeting provider.');
+            }
+            $meetingProvider = sanitize_key(wp_unslash($meetingProviderInput));
+
             if ($sectionId > 0) {
                 $existing = $this->sectionService->getSection($sectionId);
                 if ($existing->getCourseId() !== $courseId) {
                     wp_send_json_error(['message' => 'Topic does not belong to this course.'], 403);
                 }
-                $this->sectionService->updateSection($sectionId, $title, $desc, $sort);
+                $meetingAttributes = $this->prepareMeetingAttributes($existing, $meetingProvider, $title, $desc);
+                $attributes = array_merge($attributes, $meetingAttributes);
+                $this->sectionService->updateSection($sectionId, $title, $desc, $sort, $attributes);
+                $this->deleteReplacedMeeting($existing, $meetingProvider);
             } else {
-                $this->sectionService->createSection($courseId, $title, $desc, $sort);
+                $meetingAttributes = $meetingProvider !== ''
+                    ? $this->prepareMeetingAttributes(null, $meetingProvider, $title, $desc)
+                    : [];
+                $saveAttributes = array_merge($attributes, $meetingAttributes);
+
+                try {
+                    $this->sectionService->createSection($courseId, $title, $desc, $sort, $saveAttributes);
+                } catch (\Throwable $e) {
+                    if (!empty($meetingAttributes['meeting_external_id']) && $this->meetingProviderService) {
+                        try {
+                            $this->meetingProviderService->deleteMeeting(
+                                $meetingAttributes['meeting_provider'],
+                                $meetingAttributes['meeting_external_id']
+                            );
+                        } catch (\RuntimeException $cleanupError) {
+                            throw new \RuntimeException(
+                                'The topic could not be saved, and its newly created meeting could not be removed: ' . $cleanupError->getMessage(),
+                                0,
+                                $e
+                            );
+                        }
+                    }
+                    throw $e;
+                }
             }
             wp_send_json_success($this->serializeCourse($courseId));
+        } catch (\InvalidArgumentException $e) {
+            wp_send_json_error(['message' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             wp_send_json_error(['message' => $e->getMessage()], 400);
         }
@@ -590,6 +763,12 @@ class CourseBuilderAdmin
             $existing = $this->sectionService->getSection($sectionId);
             if ($existing->getCourseId() !== $courseId) {
                 wp_send_json_error(['message' => 'Topic does not belong to this course.'], 403);
+            }
+            if ($existing->getMeetingExternalId() !== '') {
+                if (!$this->meetingProviderService) {
+                    throw new \RuntimeException('The meeting integration service is unavailable; the topic was not deleted.');
+                }
+                $this->meetingProviderService->deleteMeeting($existing->getMeetingProvider(), $existing->getMeetingExternalId());
             }
             $this->sectionService->deleteSection($sectionId);
             wp_send_json_success($this->serializeCourse($courseId));
@@ -648,6 +827,12 @@ class CourseBuilderAdmin
             wp_send_json_error(['message' => 'Lesson title is required.'], 400);
         }
 
+        try {
+            $video = $this->readVideoSource('video_provider', 'video_url', 'video_attachment_id');
+        } catch (\InvalidArgumentException $e) {
+            wp_send_json_error(['message' => $e->getMessage()], 400);
+        }
+
         if ($lessonId > 0) {
             $existing = get_post($lessonId);
             if (!$existing || $existing->post_type !== LessonPostType::SLUG) {
@@ -683,6 +868,9 @@ class CourseBuilderAdmin
         update_post_meta($lessonId, '_wp_academy_price', $price);
         update_post_meta($lessonId, '_wp_academy_drip_enabled', !empty($_POST['drip_enabled']) ? '1' : '0');
         update_post_meta($lessonId, '_wp_academy_drip_delay_days', isset($_POST['drip_delay_days']) ? absint($_POST['drip_delay_days']) : 0);
+        update_post_meta($lessonId, '_wp_academy_video_provider', $video['provider']);
+        update_post_meta($lessonId, '_wp_academy_video_url', $video['url']);
+        update_post_meta($lessonId, '_wp_academy_video_attachment_id', $video['attachment_id']);
 
         wp_send_json_success($this->serializeCourse($courseId));
     }
@@ -828,5 +1016,156 @@ class CourseBuilderAdmin
         }
         wp_trash_post($quizId);
         wp_send_json_success($this->serializeCourse($courseId));
+    }
+
+    /**
+     * Validate a lesson or preview video source submitted by the builder.
+     *
+     * @return array{provider: string, url: string, attachment_id: int}
+     */
+    private function readVideoSource(string $providerKey, string $urlKey, string $attachmentKey): array
+    {
+        $providerInput = $_POST[$providerKey] ?? '';
+        $urlInput = $_POST[$urlKey] ?? '';
+        $attachmentInput = $_POST[$attachmentKey] ?? 0;
+        if (!is_string($providerInput) || !is_string($urlInput) || !is_scalar($attachmentInput)) {
+            throw new \InvalidArgumentException('Provide a valid video source.');
+        }
+
+        $provider = sanitize_key(wp_unslash($providerInput));
+        $url = esc_url_raw(wp_unslash($urlInput), ['https']);
+        $attachmentId = absint($attachmentInput);
+
+        if ($provider === '') {
+            return ['provider' => '', 'url' => '', 'attachment_id' => 0];
+        }
+
+        if (!in_array($provider, ['youtube', 'vimeo', 'oembed', 'self_hosted'], true)) {
+            throw new \InvalidArgumentException('Choose a supported video source.');
+        }
+
+        if (!VideoMediaRenderer::isSupportedSource($provider, $url, $attachmentId)) {
+            throw new \InvalidArgumentException('Enter a valid HTTPS video URL or select a video from the Media Library.');
+        }
+
+        if ($provider === 'self_hosted' && !current_user_can('edit_post', $attachmentId)) {
+            throw new \InvalidArgumentException('Select a video from the Media Library that you are allowed to use.');
+        }
+
+        if ($provider !== 'self_hosted') {
+            $attachmentId = 0;
+        } else {
+            $url = '';
+        }
+
+        return [
+            'provider' => $provider,
+            'url' => $url,
+            'attachment_id' => $attachmentId,
+        ];
+    }
+
+    /**
+     * @return array{meeting_provider: string, meeting_external_id: string, meeting_url: string, meeting_start_at: string, meeting_duration: int, meeting_timezone: string}
+     */
+    private function prepareMeetingAttributes(?Section $existing, string $provider, string $title, string $description): array
+    {
+        if ($provider === '') {
+            if ($existing && $existing->getMeetingExternalId() !== '') {
+                if (!$this->meetingProviderService) {
+                    throw new \RuntimeException('The meeting integration service is unavailable; the existing meeting was not changed.');
+                }
+                $this->meetingProviderService->deleteMeeting($existing->getMeetingProvider(), $existing->getMeetingExternalId());
+            }
+
+            return [
+                'meeting_provider' => '',
+                'meeting_external_id' => '',
+                'meeting_url' => '',
+                'meeting_start_at' => '',
+                'meeting_duration' => 0,
+                'meeting_timezone' => '',
+            ];
+        }
+
+        if (!in_array($provider, ['zoom', 'google'], true) || !$this->meetingProviderService) {
+            throw new \InvalidArgumentException('Choose Zoom or Google Meet and connect it in WP Academy → Meetings.');
+        }
+
+        $status = $this->meetingProviderService->getStatus($provider);
+        if (!$status['connected']) {
+            throw new \InvalidArgumentException(
+                sprintf('Connect %s in WP Academy → Meetings before adding a live session.', $provider === 'google' ? 'Google Meet' : 'Zoom')
+            );
+        }
+
+        $startAt = isset($_POST['meeting_start_at']) && is_string($_POST['meeting_start_at'])
+            ? sanitize_text_field(wp_unslash($_POST['meeting_start_at']))
+            : '';
+        $duration = isset($_POST['meeting_duration']) && is_scalar($_POST['meeting_duration'])
+            ? absint($_POST['meeting_duration'])
+            : 0;
+        $timezone = isset($_POST['meeting_timezone']) && is_string($_POST['meeting_timezone'])
+            ? sanitize_text_field(wp_unslash($_POST['meeting_timezone']))
+            : wp_timezone_string();
+        if ($startAt === '' || $duration < 15 || $duration > 240 || $timezone === '') {
+            throw new \InvalidArgumentException('Choose a meeting date, time, timezone, and duration between 15 and 240 minutes.');
+        }
+
+        $oldExternalId = $existing && $existing->getMeetingProvider() === $provider
+            ? $existing->getMeetingExternalId()
+            : '';
+        $meeting = $this->meetingProviderService->saveMeeting(
+            $provider,
+            $oldExternalId,
+            $title,
+            $description,
+            $startAt,
+            $duration,
+            $timezone
+        );
+        if ($meeting['external_id'] === '') {
+            throw new \RuntimeException('The provider did not return a meeting ID. The topic was saved without a live session.');
+        }
+
+        return [
+            'meeting_provider' => $provider,
+            'meeting_external_id' => $meeting['external_id'],
+            'meeting_url' => $meeting['join_url'],
+            'meeting_start_at' => $startAt,
+            'meeting_duration' => $duration,
+            'meeting_timezone' => $timezone,
+        ];
+    }
+
+    private function deleteReplacedMeeting(Section $existing, string $newProvider): void
+    {
+        if (
+            $existing->getMeetingExternalId() === ''
+            || $existing->getMeetingProvider() === ''
+            || $newProvider === ''
+            || $existing->getMeetingProvider() === $newProvider
+        ) {
+            return;
+        }
+
+        if (!$this->meetingProviderService) {
+            throw new \RuntimeException('The old meeting could not be removed because the meeting integration service is unavailable.');
+        }
+
+        $this->meetingProviderService->deleteMeeting($existing->getMeetingProvider(), $existing->getMeetingExternalId());
+    }
+
+    /**
+     * @return array{connected: bool, account_email: string}
+     */
+    private function meetingProviderStatus(string $provider): array
+    {
+        if (!$this->meetingProviderService) {
+            return ['connected' => false, 'account_email' => ''];
+        }
+
+        $status = $this->meetingProviderService->getStatus($provider);
+        return ['connected' => $status['connected'], 'account_email' => $status['account_email']];
     }
 }

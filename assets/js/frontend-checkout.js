@@ -27,19 +27,67 @@
         tablists.forEach(function (wrap) {
             var tabs = wrap.querySelectorAll('[role="tab"]');
             var panels = wrap.querySelectorAll('[role="tabpanel"]');
+
+            function activateTab(tab) {
+                var target = tab.getAttribute('aria-controls');
+                tabs.forEach(function (item) {
+                    var active = item === tab;
+                    item.setAttribute('aria-selected', active ? 'true' : 'false');
+                    item.setAttribute('tabindex', active ? '0' : '-1');
+                    item.classList.toggle('is-active', active);
+                });
+                panels.forEach(function (panel) {
+                    panel.hidden = panel.id !== target;
+                });
+            }
+
             tabs.forEach(function (tab) {
                 tab.addEventListener('click', function () {
-                    var target = tab.getAttribute('aria-controls');
-                    tabs.forEach(function (t) {
-                        var active = t === tab;
-                        t.setAttribute('aria-selected', active ? 'true' : 'false');
-                        t.classList.toggle('is-active', active);
-                    });
-                    panels.forEach(function (p) {
-                        p.hidden = p.id !== target;
-                    });
+                    activateTab(tab);
+                });
+                tab.addEventListener('keydown', function (event) {
+                    var index = Array.prototype.indexOf.call(tabs, tab);
+                    var nextIndex = index;
+                    if (event.key === 'ArrowRight') {
+                        nextIndex = (index + 1) % tabs.length;
+                    } else if (event.key === 'ArrowLeft') {
+                        nextIndex = (index - 1 + tabs.length) % tabs.length;
+                    } else if (event.key === 'Home') {
+                        nextIndex = 0;
+                    } else if (event.key === 'End') {
+                        nextIndex = tabs.length - 1;
+                    } else {
+                        return;
+                    }
+                    event.preventDefault();
+                    tabs[nextIndex].focus();
+                    activateTab(tabs[nextIndex]);
                 });
             });
+        });
+    }
+
+    function initMobileNavigation() {
+        var dialog = document.getElementById('wpa-mobile-navigation');
+        var trigger = document.querySelector('[aria-controls="wpa-mobile-navigation"]');
+        var closeButton = dialog ? dialog.querySelector('.wpa-mobile-menu-close') : null;
+        if (!dialog || !trigger || !closeButton || typeof dialog.showModal !== 'function') return;
+
+        trigger.addEventListener('click', function () {
+            dialog.showModal();
+            trigger.setAttribute('aria-expanded', 'true');
+        });
+        closeButton.addEventListener('click', function () {
+            dialog.close();
+        });
+        dialog.addEventListener('close', function () {
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.focus();
+        });
+        dialog.addEventListener('click', function (event) {
+            if (event.target === dialog) {
+                dialog.close();
+            }
         });
     }
 
@@ -198,6 +246,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         initAccordions();
         initDashboardTabs();
+        initMobileNavigation();
         initFreeEnroll();
         initPaidCheckout();
         initThankYouPolling();

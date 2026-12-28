@@ -69,8 +69,8 @@ class StudentDashboard
 
     public function enqueueScripts(): void
     {
-        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.0');
-        wp_register_script('wp-academy-frontend-checkout', plugins_url('assets/js/frontend-checkout.js', dirname(__DIR__, 2)), [], '2.0.0', true);
+        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.1');
+        wp_register_script('wp-academy-frontend-checkout', plugins_url('assets/js/frontend-checkout.js', dirname(__DIR__, 2)), [], '2.0.1', true);
     }
 
     /**
@@ -114,13 +114,13 @@ class StudentDashboard
 
             $html .= '<div class="wpa-student-hero">';
             $html .= '<div>';
-            $html .= '<h2>' . esc_html(sprintf(__('Welcome back, %s', 'wp-academy'), $displayName)) . '</h2>';
+            $html .= '<h1>' . esc_html(sprintf(__('Welcome back, %s', 'wp-academy'), $displayName)) . '</h1>';
             $html .= '<p>' . esc_html__('Track your courses, quiz results, certificates, and order history.', 'wp-academy') . '</p>';
             $html .= '</div>';
             $html .= '<a href="' . esc_url(home_url('/courses/')) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Browse Courses', 'wp-academy') . '</a>';
             $html .= '</div>';
 
-            $html .= '<div class="wpa-stats-row">';
+            $html .= '<div class="wpa-stats-row" role="group" aria-label="' . esc_attr__('Learning summary', 'wp-academy') . '">';
             $html .= '<div class="wpa-stat-card"><div class="wpa-stat-label">' . esc_html__('Enrolled Courses', 'wp-academy') . '</div><div class="wpa-stat-value">' . esc_html((string) count($courseIds)) . '</div></div>';
             $html .= '<div class="wpa-stat-card"><div class="wpa-stat-label">' . esc_html__('Completed', 'wp-academy') . '</div><div class="wpa-stat-value">' . esc_html((string) count(array_unique($completedCourseIds))) . '</div></div>';
             $html .= '<div class="wpa-stat-card"><div class="wpa-stat-label">' . esc_html__('Certificates', 'wp-academy') . '</div><div class="wpa-stat-value">' . esc_html((string) count($certificates)) . '</div></div>';
@@ -128,16 +128,16 @@ class StudentDashboard
             $html .= '</div>';
 
             $html .= '<div class="wpa-tabs-bar" role="tablist" aria-label="' . esc_attr__('Dashboard sections', 'wp-academy') . '">';
-            $html .= '<button type="button" role="tab" class="wpa-tab-btn is-active" aria-selected="true" aria-controls="wpa-tab-courses">' . esc_html__('My Courses', 'wp-academy') . '</button>';
-            $html .= '<button type="button" role="tab" class="wpa-tab-btn" aria-selected="false" aria-controls="wpa-tab-quizzes">' . esc_html__('Quiz Results', 'wp-academy') . '</button>';
-            $html .= '<button type="button" role="tab" class="wpa-tab-btn" aria-selected="false" aria-controls="wpa-tab-certs">' . esc_html__('My Certificates', 'wp-academy') . '</button>';
-            $html .= '<button type="button" role="tab" class="wpa-tab-btn" aria-selected="false" aria-controls="wpa-tab-purchases">' . esc_html__('Purchase History', 'wp-academy') . '</button>';
+            $html .= '<button id="wpa-tab-button-courses" type="button" role="tab" class="wpa-tab-btn is-active" tabindex="0" aria-selected="true" aria-controls="wpa-tab-courses">' . esc_html__('My Courses', 'wp-academy') . '</button>';
+            $html .= '<button id="wpa-tab-button-quizzes" type="button" role="tab" class="wpa-tab-btn" tabindex="-1" aria-selected="false" aria-controls="wpa-tab-quizzes">' . esc_html__('Quiz Results', 'wp-academy') . '</button>';
+            $html .= '<button id="wpa-tab-button-certs" type="button" role="tab" class="wpa-tab-btn" tabindex="-1" aria-selected="false" aria-controls="wpa-tab-certs">' . esc_html__('My Certificates', 'wp-academy') . '</button>';
+            $html .= '<button id="wpa-tab-button-purchases" type="button" role="tab" class="wpa-tab-btn" tabindex="-1" aria-selected="false" aria-controls="wpa-tab-purchases">' . esc_html__('Purchase History', 'wp-academy') . '</button>';
             $html .= '</div>';
 
-            $html .= '<div id="wpa-tab-courses" role="tabpanel">' . $this->renderMyCourses($userId, $courseIds, $courses, $completedCourseIds) . '</div>';
-            $html .= '<div id="wpa-tab-quizzes" role="tabpanel" hidden>' . $this->renderQuizResults($attempts) . '</div>';
-            $html .= '<div id="wpa-tab-certs" role="tabpanel" hidden>' . $this->renderCertificates($certificates) . '</div>';
-            $html .= '<div id="wpa-tab-purchases" role="tabpanel" hidden>' . $this->renderPurchaseHistory($userId, $purchases) . '</div>';
+            $html .= '<div id="wpa-tab-courses" role="tabpanel" aria-labelledby="wpa-tab-button-courses">' . $this->renderMyCourses($userId, $courseIds, $courses, $completedCourseIds) . '</div>';
+            $html .= '<div id="wpa-tab-quizzes" role="tabpanel" aria-labelledby="wpa-tab-button-quizzes" hidden>' . $this->renderQuizResults($attempts) . '</div>';
+            $html .= '<div id="wpa-tab-certs" role="tabpanel" aria-labelledby="wpa-tab-button-certs" hidden>' . $this->renderCertificates($certificates) . '</div>';
+            $html .= '<div id="wpa-tab-purchases" role="tabpanel" aria-labelledby="wpa-tab-button-purchases" hidden>' . $this->renderPurchaseHistory($userId, $purchases) . '</div>';
 
             $html .= '</section>';
             $html .= '</div>';
@@ -145,7 +145,7 @@ class StudentDashboard
             return $html;
         } catch (\Throwable $e) {
             error_log('WPAcademy StudentDashboard error: ' . $e->getMessage());
-            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('An error occurred while loading your dashboard.', 'wp-academy') . '</div>';
+            return '<div class="wpa-alert wpa-alert-error">' . esc_html__('We could not load your dashboard. Refresh the page and try again.', 'wp-academy') . '</div>';
         }
     }
 
@@ -197,6 +197,7 @@ class StudentDashboard
 
         if (empty($courseIds)) {
             $html .= '<div class="wpa-notice">' . esc_html__('You don\'t have any courses yet.', 'wp-academy') . '</div>';
+            $html .= '<a href="' . esc_url(home_url('/courses/')) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Browse Courses', 'wp-academy') . '</a>';
             $html .= '</section>';
             return $html;
         }
@@ -223,7 +224,7 @@ class StudentDashboard
             if ($thumbUrl) {
                 $html .= '<img class="wpa-course-card-image" src="' . esc_url($thumbUrl) . '" alt="' . esc_attr($course->getTitle()) . '" width="480" height="270">';
             } else {
-                $html .= '<div class="wpa-course-card-image wpa-course-card-thumb-fallback" aria-hidden="true">' . esc_html(mb_substr($course->getTitle(), 0, 24)) . '</div>';
+                $html .= '<div class="wpa-course-card-image wpa-course-card-thumb-fallback" aria-hidden="true">' . esc_html__('No image', 'wp-academy') . '</div>';
             }
             $html .= '<div class="wpa-course-card-content">';
             $html .= '<h3 class="wpa-course-card-title"><a href="' . esc_url($courseUrl) . '">' . esc_html($course->getTitle()) . '</a></h3>';
@@ -263,6 +264,7 @@ class StudentDashboard
 
         if (empty($submittedAttempts)) {
             $html .= '<div class="wpa-notice">' . esc_html__('You haven\'t completed any quizzes yet.', 'wp-academy') . '</div>';
+            $html .= '<a href="' . esc_url(home_url('/courses/')) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Browse Courses', 'wp-academy') . '</a>';
             $html .= '</section>';
             return $html;
         }
@@ -276,7 +278,7 @@ class StudentDashboard
             $quizMap[$quiz->getId()] = $quiz;
         }
 
-        $html .= '<div class="wpa-table-wrap"><table class="wpa-table">';
+        $html .= '<div class="wpa-table-wrap"><p class="wpa-table-scroll-hint">' . esc_html__('Scroll horizontally to view all columns.', 'wp-academy') . '</p><table class="wpa-table">';
         $html .= '<thead><tr><th>' . esc_html__('Quiz', 'wp-academy') . '</th><th>' . esc_html__('Score', 'wp-academy') . '</th><th>' . esc_html__('Status', 'wp-academy') . '</th><th>' . esc_html__('Date', 'wp-academy') . '</th></tr></thead><tbody>';
 
         foreach ($submittedAttempts as $attempt) {
@@ -308,13 +310,14 @@ class StudentDashboard
         $html .= '<h2>' . esc_html__('My Certificates', 'wp-academy') . '</h2>';
 
         if ($this->certificateService === null) {
-            $html .= '<div class="wpa-notice">' . esc_html__('Certificate system is not active.', 'wp-academy') . '</div>';
+            $html .= '<div class="wpa-notice">' . esc_html__('Certificate system is not active. Contact the site administrator for details.', 'wp-academy') . '</div>';
             $html .= '</section>';
             return $html;
         }
 
         if (empty($certificates)) {
             $html .= '<div class="wpa-notice">' . esc_html__('No certificates have been issued yet.', 'wp-academy') . '</div>';
+            $html .= '<a href="' . esc_url(home_url('/courses/')) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Browse Courses', 'wp-academy') . '</a>';
             $html .= '</section>';
             return $html;
         }
@@ -329,7 +332,7 @@ class StudentDashboard
             $courseMap[$c->getId()] = $c;
         }
 
-        $html .= '<div class="wpa-table-wrap"><table class="wpa-table">';
+        $html .= '<div class="wpa-table-wrap"><p class="wpa-table-scroll-hint">' . esc_html__('Scroll horizontally to view all columns.', 'wp-academy') . '</p><table class="wpa-table">';
         $html .= '<thead><tr><th>' . esc_html__('Course', 'wp-academy') . '</th><th>' . esc_html__('Issue Date', 'wp-academy') . '</th><th>' . esc_html__('Actions', 'wp-academy') . '</th></tr></thead><tbody>';
 
         foreach ($certificates as $cert) {
@@ -362,6 +365,7 @@ class StudentDashboard
 
         if (empty($purchases)) {
             $html .= '<div class="wpa-notice">' . esc_html__('No purchase history is available.', 'wp-academy') . '</div>';
+            $html .= '<a href="' . esc_url(home_url('/courses/')) . '" class="wpa-btn wpa-btn-outline">' . esc_html__('Browse Courses', 'wp-academy') . '</a>';
             $html .= '</section>';
             return $html;
         }
@@ -388,7 +392,7 @@ class StudentDashboard
             $courseMap[$c->getId()] = $c;
         }
 
-        $html .= '<div class="wpa-table-wrap"><table class="wpa-table">';
+        $html .= '<div class="wpa-table-wrap"><p class="wpa-table-scroll-hint">' . esc_html__('Scroll horizontally to view all columns.', 'wp-academy') . '</p><table class="wpa-table">';
         $html .= '<thead><tr><th>' . esc_html__('Item', 'wp-academy') . '</th><th>' . esc_html__('Amount', 'wp-academy') . '</th><th>' . esc_html__('Provider', 'wp-academy') . '</th><th>' . esc_html__('Reference', 'wp-academy') . '</th><th>' . esc_html__('Date', 'wp-academy') . '</th><th>' . esc_html__('Access', 'wp-academy') . '</th></tr></thead><tbody>';
 
         foreach ($purchases as $p) {

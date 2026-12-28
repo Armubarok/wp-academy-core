@@ -90,6 +90,9 @@ if ( ! function_exists('update_option') ) {
      */
     function update_option(string $option, $value, $autoload = null): bool
     {
+        if (isset($GLOBALS['mock_wp_options']) && is_array($GLOBALS['mock_wp_options'])) {
+            $GLOBALS['mock_wp_options'][$option] = $value;
+        }
         return true;
     }
 }
@@ -104,7 +107,20 @@ if ( ! function_exists('get_option') ) {
      */
     function get_option(string $option, $default = false)
     {
+        if (isset($GLOBALS['mock_wp_options']) && array_key_exists($option, $GLOBALS['mock_wp_options'])) {
+            return $GLOBALS['mock_wp_options'][$option];
+        }
         return $default;
+    }
+}
+
+if ( ! function_exists('add_option') ) {
+    function add_option(string $option, $value, string $deprecated = '', $autoload = 'yes'): bool
+    {
+        if (isset($GLOBALS['mock_wp_options']) && is_array($GLOBALS['mock_wp_options'])) {
+            $GLOBALS['mock_wp_options'][$option] = $value;
+        }
+        return true;
     }
 }
 
@@ -595,6 +611,40 @@ if ( ! function_exists('wp_remote_post') ) {
         }
 
         return $callback($url, $args);
+    }
+}
+
+if ( ! function_exists('wp_remote_request') ) {
+    function wp_remote_request($url, $args = [])
+    {
+        $callback = $GLOBALS['mock_wp_remote_request_callback'] ?? null;
+        if (!is_callable($callback)) {
+            throw new RuntimeException('Unexpected HTTP request in unit test.');
+        }
+
+        return $callback($url, $args);
+    }
+}
+
+if ( ! function_exists('wp_json_encode') ) {
+    function wp_json_encode($data, $options = 0, $depth = 512)
+    {
+        return json_encode($data, $options, $depth);
+    }
+}
+
+if ( ! function_exists('esc_url_raw') ) {
+    function esc_url_raw($url, $protocols = null)
+    {
+        $url = (string) $url;
+        return strpos($url, 'https://') === 0 ? $url : '';
+    }
+}
+
+if ( ! function_exists('sanitize_email') ) {
+    function sanitize_email($email)
+    {
+        return filter_var((string) $email, FILTER_SANITIZE_EMAIL);
     }
 }
 

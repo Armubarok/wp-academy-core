@@ -60,6 +60,8 @@ class Plugin
      */
     public function init(): void
     {
+        Activator::maybeUpgrade();
+
         // Keep instructor/admin capabilities synced on existing installations after plugin upgrades.
         Activator::ensureCapabilities();
 
@@ -198,6 +200,7 @@ class Plugin
         $quizService = new \WPAcademy\Application\Quiz\QuizService($wpQuizRepository);
         $questionService = new \WPAcademy\Application\Quiz\QuestionService($wpQuestionRepository);
         $questionOptionService = new \WPAcademy\Application\Quiz\QuestionOptionService($wpQuestionOptionRepository);
+        $meetingProviderService = new \WPAcademy\Infrastructure\Meeting\MeetingProviderService();
 
         $courseBuilderAdmin = new \WPAcademy\Application\Admin\CourseBuilderAdmin(
             $instructorAuth,
@@ -206,7 +209,8 @@ class Plugin
             $questionService,
             $questionOptionService,
             $certificateTemplateService,
-            $enrollmentService
+            $enrollmentService,
+            $meetingProviderService
         );
         $courseBuilderAdmin->init();
 
@@ -217,6 +221,8 @@ class Plugin
         );
         $adminMenuRegistrar = new \WPAcademy\Application\Admin\AdminMenuRegistrar($dashboardAdmin, $studentAdmin, $reportsAdmin, $configurationAdmin, $adminCertificateController, $courseBuilderAdmin);
         $adminMenuRegistrar->init();
+        $meetingIntegrationsAdmin = new \WPAcademy\Application\Admin\MeetingIntegrationsAdmin($meetingProviderService);
+        $meetingIntegrationsAdmin->init();
 
         // Phase 9D: Course Metaboxes (kept compatible when using WP native editor)
         $courseMetabox = new \WPAcademy\Application\Admin\CourseMetabox(
