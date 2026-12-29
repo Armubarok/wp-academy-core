@@ -102,6 +102,13 @@ class StudentLearningPathwayTest extends TestCase
         $mock_logged_in = true;
         $mock_get_current_user_id = 1;
         $_GET = [];
+        $GLOBALS['mock_wp_post_meta'] = [];
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['mock_wp_post_meta']);
+        parent::tearDown();
     }
 
     public function testUnauthenticatedStudentIsRejected()
@@ -297,5 +304,85 @@ class StudentLearningPathwayTest extends TestCase
         $this->assertStringContainsString('Previous Lesson', $html); // Prev Navigation
         $this->assertStringContainsString('Next Lesson', $html); // Next Navigation
         $this->assertStringContainsString('wpa-progress-btn', $html); // Progress button class
+        $this->assertStringContainsString('role="progressbar"', $html);
+        $this->assertStringContainsString('0 of 3 lessons completed', $html);
+    }
+
+    public function testCourseViewShowsProgressBarAndSidebarVideoDuration(): void
+    {
+        $_GET['course_id'] = 10;
+
+        $this->accessManager->method('canAccessCourse')->with(1, 10)->willReturn(true);
+        $this->accessManager->method('canAccessLesson')->willReturn(true);
+
+        $course = new Course(10, 'Course 1', 'Content', 99, false);
+        $this->courseService->method('getCourse')->with(10)->willReturn($course);
+
+        $section = new Section(10, 'Section 1', null, 1, null, null, 100);
+        $this->structureResolver->method('getSectionsForCourse')->with(10)->willReturn([$section]);
+        $this->structureResolver->method('getLessonsForSections')->with([100])->willReturn([100 => [201, 202]]);
+
+        $lesson1 = new Lesson(201, 10, 'Intro Video', 'Content', 99);
+        $lesson2 = new Lesson(202, 10, 'Reading Notes', 'Content', 99);
+        $this->lessonService->method('getLessonsByIds')->with([201, 202])->willReturn([$lesson1, $lesson2]);
+
+        $now = new \DateTimeImmutable();
+        $completedProgress = new \WPAcademy\Domain\Progress\Progress(1, 201, 100, $now, $now, $now);
+        $this->progressService->method('getProgressForLessons')->with(1, [201, 202])->willReturn([$completedProgress]);
+        $this->completionService->method('getCompletionsForCourses')->with(1, [10])->willReturn([]);
+
+        $GLOBALS['mock_wp_post_meta'][201]['_wp_academy_video_duration_seconds'] = [4520]; // 1h 15m 20s
+        $GLOBALS['mock_wp_post_meta'][202]['_wp_academy_video_duration_seconds'] = [0];
+
+        $html = $this->pathway->renderShortcode([]);
+
+        $this->assertStringContainsString('aria-valuenow="50"', $html);
+        $this->assertStringContainsString('50%', $html);
+        $this->assertStringContainsString('1 of 2 lessons completed', $html);
+        $this->assertStringContainsString('1h 15m 20s', $html);
+        $this->assertStringContainsString('class="wpa-lesson-meta"', $html);
+        $this->assertSame(1, substr_count($html, 'class="wpa-lesson-meta"'));
+    }
+
+    public function testLessonViewShowsVideoDurationUnderTitleAndCourseProgress(): void
+    {
+        $_GET['course_id'] = 10;
+        $_GET['lesson_id'] = 202;
+
+        $this->structureResolver->method('resolveCourseForLesson')->with(202)->willReturn(10);
+        $this->accessManager->method('canAccessLesson')->willReturn(true);
+
+        $course = new Course(10, 'Course Title', 'Content', 99, false);
+        $this->courseService->method('getCourse')->with(10)->willReturn($course);
+
+        $section = new Section(10, 'Section Title', null, 1, null, null, 100);
+        $this->structureResolver->method('resolveSectionForLesson')->with(202)->willReturn($section);
+        $this->structureResolver->method('getSectionsForCourse')->with(10)->willReturn([$section]);
+        $this->structureResolver->method('getLessonsForSections')->with([100])->willReturn([100 => [201, 202, 203]]);
+
+        $currentLesson = new Lesson(202, 10, 'Deep Dive Lesson', 'Content', 99);
+        $this->lessonService->method('getLesson')->with(202)->willReturn($currentLesson);
+        $this->lessonService->method('getLessonsByIds')->willReturn([
+            new Lesson(201, 10, 'Previous Lesson', 'Content', 99),
+            new Lesson(203, 10, 'Next Lesson', 'Content', 99),
+        ]);
+
+        $this->progressService->method('getProgressForLesson')->with(1, 202)->willReturn(null);
+        $now = new \DateTimeImmutable();
+        $done = new \WPAcademy\Domain\Progress\Progress(1, 201, 100, $now, $now, $now);
+        $this->progressService->method('getProgressForLessons')->with(1, [201, 202, 203])->willReturn([$done]);
+        $this->completionService->method('getCompletionsForCourses')->with(1, [10])->willReturn([]);
+
+        $GLOBALS['mock_wp_post_meta'][202]['_wp_academy_video_duration_seconds'] = [750]; // 12m 30s
+
+        $html = $this->pathway->renderShortcode([]);
+
+        $this->assertStringContainsString('Video duration: 12m 30s', $html);
+        $this->assertStringContainsString('class="wpa-lesson-duration"', $html);
+        $this->assertStringContainsString('aria-valuenow="33"', $html);
+        $this->assertStringContainsString('1 of 3 lessons completed', $html);
+        $this->assertStringNotContainsString('▶️', $html);
+        $this->assertStringNotContainsString('📄', $html);
+        $this->assertStringNotContainsString('🔒', $html);
     }
 }

@@ -1055,7 +1055,7 @@ body.wpa-standalone-body {
 }
 
 .wpa-progress-bar {
-    height: 7px;
+    height: 8px;
     background: #eceef1;
     border-radius: 99px;
     overflow: hidden;
@@ -1063,7 +1063,34 @@ body.wpa-standalone-body {
 
 .wpa-progress-fill {
     height: 100%;
-    background: var(--color-accent);
+    background: var(--color-accent, var(--wpa-primary));
+}
+
+.wpa-course-progress {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--wpa-border);
+}
+
+.wpa-progress-caption {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--wpa-muted);
+}
+
+.wpa-lesson-duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--wpa-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .wpa-progress-fill {
+        transition: width 0.2s ease;
+    }
 }
 
 .wpa-course-card-meta {
@@ -1226,16 +1253,45 @@ body.wpa-standalone-body {
 
 .wpa-lesson-link {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
+    min-height: 44px;
     padding: 11px 18px;
     text-decoration: none;
     color: var(--wpa-ink);
     font-size: 14px;
 }
 
+.wpa-lesson-link.is-locked {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.wpa-lesson-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.wpa-lesson-title {
+    overflow-wrap: anywhere;
+}
+
+.wpa-lesson-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--wpa-muted);
+}
+
 .wpa-lesson-link:hover {
     background: var(--wpa-primary-light);
+    color: var(--wpa-primary);
+}
+
+.wpa-lesson-link:hover .wpa-lesson-meta {
     color: var(--wpa-primary);
 }
 
@@ -1244,9 +1300,14 @@ body.wpa-standalone-body {
     color: #ffffff;
 }
 
+.wpa-lesson-item.active .wpa-lesson-meta {
+    color: #ffffff;
+}
+
 .wpa-lesson-icon {
     display: inline-flex;
     flex-shrink: 0;
+    margin-top: 2px;
 }
 
 /* Quiz Form */

@@ -108,7 +108,7 @@ class StudentLearningPathway
 
     public function enqueueScripts(): void
     {
-        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.0.2');
+        wp_register_style('wp-academy-frontend', plugins_url('assets/css/frontend.css', dirname(__DIR__, 2)), [], '2.1.0');
     }
 
     /**
@@ -126,7 +126,7 @@ class StudentLearningPathway
             'wpa-student-learning-pathway',
             plugin_dir_url(dirname(__DIR__, 2)) . 'assets/js/student-learning-pathway.js',
             [],
-            '1.0.0',
+            '1.1.0',
             true
         );
         
@@ -322,14 +322,17 @@ class StudentLearningPathway
             }
         }
 
+        $progressStats = $this->calculateCourseProgress($lessonIds, $progressMap, $isCompleted);
+
         $html = '<div class="wpa-learning-layout">';
         
         // --- Main Content Area (Course Intro) ---
         $html .= '<div class="wpa-learning-content">';
         $html .= '<div class="wpa-lesson-viewer">';
         $html .= '<div class="wpa-lesson-header">';
-        $html .= '<span class="wpa-badge ' . ($isCompleted ? 'wpa-badge-success' : 'wpa-badge-primary') . '" style="margin-bottom:10px;">' . ($isCompleted ? esc_html__('Completed', 'wp-academy') : esc_html__('In Progress', 'wp-academy')) . '</span>';
+        $html .= '<span id="wpa-course-completion-badge" class="wpa-badge ' . ($isCompleted ? 'wpa-badge-success' : 'wpa-badge-primary') . '" style="margin-bottom:10px;">' . ($isCompleted ? esc_html__('Completed', 'wp-academy') : esc_html__('In Progress', 'wp-academy')) . '</span>';
         $html .= '<h2>' . esc_html($course->getTitle()) . '</h2>';
+        $html .= $this->renderCourseProgressBar($progressStats, 0, false);
         $html .= '</div>';
         $html .= '<div class="wpa-lesson-body">' . wp_kses_post($course->getContent()) . '</div>';
         if ($isCompleted && $certificateHtml !== '') {
@@ -363,17 +366,15 @@ class StudentLearningPathway
                         $html .= '<li class="wpa-lesson-item">';
                         
                         if ($canAccess) {
-                            $iconSvg = $isLessonComplete
-                                ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
-                                : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+                            $iconSvg = $this->getLessonIconSvg($isLessonComplete ? 'completed' : 'default');
                             $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
-                            $html .= '<span class="wpa-lesson-icon">' . $iconSvg . '</span>';
-                            $html .= '<span>' . esc_html($lesson->getTitle()) . '</span>';
+                            $html .= '<span class="wpa-lesson-icon" data-lesson-icon="' . esc_attr((string) $lId) . '">' . $iconSvg . '</span>';
+                            $html .= $this->renderSidebarLessonText($lId, $lesson->getTitle(), false);
                             $html .= '</a>';
                         } else {
-                            $html .= '<div class="wpa-lesson-link" style="opacity: 0.55; cursor: not-allowed;">';
-                            $html .= '<span class="wpa-lesson-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>';
-                            $html .= '<span>' . esc_html($lesson->getTitle()) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                            $html .= '<div class="wpa-lesson-link is-locked">';
+                            $html .= '<span class="wpa-lesson-icon">' . $this->getLessonIconSvg('locked') . '</span>';
+                            $html .= $this->renderSidebarLessonText($lId, $lesson->getTitle(), true);
                             $html .= '</div>';
                         }
                         
@@ -385,8 +386,8 @@ class StudentLearningPathway
                     $quizUrl = add_query_arg(['course_id' => $courseId, 'quiz_id' => $quiz->getId()]);
                     $html .= '<li class="wpa-lesson-item wpa-quiz-link">';
                     $html .= '<a class="wpa-lesson-link" href="' . esc_url($quizUrl) . '">';
-                    $html .= '<span class="wpa-lesson-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>';
-                    $html .= '<span><strong>' . esc_html(get_the_title($quiz->getId()) ?: __('Section Quiz', 'wp-academy')) . '</strong></span>';
+                    $html .= '<span class="wpa-lesson-icon">' . $this->getLessonIconSvg('quiz') . '</span>';
+                    $html .= '<span class="wpa-lesson-text"><span class="wpa-lesson-title"><strong>' . esc_html(get_the_title($quiz->getId()) ?: __('Section Quiz', 'wp-academy')) . '</strong></span></span>';
                     $html .= '</a>';
                     $html .= '</li>';
                 }
@@ -460,6 +461,17 @@ class StudentLearningPathway
             }
         }
 
+        $courseProgressMap = [];
+        if (!empty($allLessonIds)) {
+            foreach ($this->progressService->getProgressForLessons($userId, $allLessonIds) as $courseProgressRecord) {
+                $courseProgressMap[$courseProgressRecord->getLessonId()] = $courseProgressRecord;
+            }
+        }
+        if ($progress !== null && !isset($courseProgressMap[$lessonId])) {
+            $courseProgressMap[$lessonId] = $progress;
+        }
+        $progressStats = $this->calculateCourseProgress($allLessonIds, $courseProgressMap, $isCourseCompleted);
+
         $courseUrl = add_query_arg('course_id', $courseId, remove_query_arg('lesson_id'));
 
         $html = '<div class="wpa-learning-layout">';
@@ -471,6 +483,8 @@ class StudentLearningPathway
         $html .= '<div class="wpa-lesson-header">';
         $html .= '<div style="margin-bottom: 10px; font-size: 14px;"><a href="' . esc_url($courseUrl) . '" style="color:var(--wpa-text-muted); text-decoration:none;">&larr; ' . esc_html__('Back to Course', 'wp-academy') . '</a></div>';
         $html .= '<h2>' . esc_html($lesson->getTitle()) . '</h2>';
+        $html .= $this->renderVideoDurationHtml($lessonId, 'header');
+        $html .= $this->renderCourseProgressBar($progressStats, $lessonId, $progressPercent >= 100);
         $html .= '</div>'; // End Header
 
         $html .= '<div class="wpa-lesson-body">';
@@ -569,26 +583,23 @@ class StudentLearningPathway
             if (!empty($secLessonIds)) {
                 $html .= '<ul class="wpa-lesson-list">';
                 foreach ($secLessonIds as $lId) {
-                    // Quick check if this is the active lesson
                     $isActive = ($lId === $lessonId);
-                    
-                    // Note: Ideally we pre-fetch progress for all course lessons to show checks on sidebar.
-                    // For performance without N+1, we will just show the link. 
-                    // In a future refactor, we can pass down the full course progress map.
+                    $isLessonComplete = isset($courseProgressMap[$lId]) && $courseProgressMap[$lId]->getProgressPercent() >= 100;
                     $url = add_query_arg(['course_id' => $courseId, 'lesson_id' => $lId]);
                     $canAccess = $this->accessManager->canAccessLesson($userId, $lId);
                     
                     $html .= '<li class="wpa-lesson-item ' . ($isActive ? 'active' : '') . '">';
                     
                     if ($canAccess) {
-                        $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
-                        $html .= '<span class="wpa-lesson-icon">' . ($isActive ? '▶️' : '📄') . '</span>';
-                        $html .= '<span>' . esc_html(get_the_title($lId)) . '</span>';
+                        $iconType = $isLessonComplete ? 'completed' : ($isActive ? 'active' : 'default');
+                        $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '"' . ($isActive ? ' aria-current="page"' : '') . '>';
+                        $html .= '<span class="wpa-lesson-icon" data-lesson-icon="' . esc_attr((string) $lId) . '">' . $this->getLessonIconSvg($iconType) . '</span>';
+                        $html .= $this->renderSidebarLessonText($lId, (string) get_the_title($lId), false);
                         $html .= '</a>';
                     } else {
-                        $html .= '<div class="wpa-lesson-link" style="opacity: 0.5; cursor: not-allowed;">';
-                        $html .= '<span class="wpa-lesson-icon">🔒</span>';
-                        $html .= '<span>' . esc_html(get_the_title($lId)) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                        $html .= '<div class="wpa-lesson-link is-locked">';
+                        $html .= '<span class="wpa-lesson-icon">' . $this->getLessonIconSvg('locked') . '</span>';
+                        $html .= $this->renderSidebarLessonText($lId, (string) get_the_title($lId), true);
                         $html .= '</div>';
                     }
                     
@@ -643,6 +654,33 @@ class StudentLearningPathway
 
         $courseUrl = add_query_arg('course_id', $courseId, remove_query_arg('quiz_id'));
 
+        $sections = $this->structureResolver->getSectionsForCourse($courseId);
+        $sectionIds = [];
+        foreach ($sections as $sec) {
+            $sectionIds[] = $sec->getId();
+        }
+        $sectionLessonsMap = $this->structureResolver->getLessonsForSections($sectionIds);
+        $quizCourseLessonIds = [];
+        foreach ($sectionLessonsMap as $lIds) {
+            $quizCourseLessonIds = array_merge($quizCourseLessonIds, $lIds);
+        }
+        $quizCourseLessonIds = array_values(array_unique($quizCourseLessonIds));
+        $quizProgressMap = [];
+        if (!empty($quizCourseLessonIds)) {
+            foreach ($this->progressService->getProgressForLessons($userId, $quizCourseLessonIds) as $prog) {
+                $quizProgressMap[$prog->getLessonId()] = $prog;
+            }
+        }
+        $quizCompletions = $this->completionService->getCompletionsForCourses($userId, [$courseId]);
+        $isQuizCourseCompleted = false;
+        foreach ($quizCompletions as $comp) {
+            if ($comp->getCourseId() === $courseId) {
+                $isQuizCourseCompleted = true;
+                break;
+            }
+        }
+        $quizProgressStats = $this->calculateCourseProgress($quizCourseLessonIds, $quizProgressMap, $isQuizCourseCompleted);
+
         $html = '<div class="wpa-learning-layout">';
         
         // --- Main Content Area ---
@@ -653,6 +691,7 @@ class StudentLearningPathway
         $html .= '<div style="margin-bottom: 10px; font-size: 14px;"><a href="' . esc_url($courseUrl) . '" style="color:var(--wpa-text-muted); text-decoration:none;">&larr; ' . esc_html__('Back to Course', 'wp-academy') . '</a></div>';
         $quizTitle = get_the_title($quizId);
         $html .= '<h2>' . esc_html($quizTitle !== '' ? $quizTitle : __('Section Quiz', 'wp-academy')) . '</h2>';
+        $html .= $this->renderCourseProgressBar($quizProgressStats, 0, false);
         $html .= '</div>'; // End Header
 
         $html .= '<div class="wpa-lesson-body">';
@@ -687,13 +726,6 @@ class StudentLearningPathway
         $html .= '</div>'; // End Main Content
         
         // --- Sidebar Syllabus ---
-        $sections = $this->structureResolver->getSectionsForCourse($courseId);
-        $sectionIds = [];
-        foreach ($sections as $sec) {
-            $sectionIds[] = $sec->getId();
-        }
-        $sectionLessonsMap = $this->structureResolver->getLessonsForSections($sectionIds);
-
         $html .= '<div class="wpa-learning-sidebar">';
         $html .= '<div class="wpa-syllabus-widget">';
         $html .= '<div class="wpa-syllabus-header">' . esc_html__('Course Curriculum', 'wp-academy') . '</div>';
@@ -704,8 +736,6 @@ class StudentLearningPathway
             $sId = $sec->getId();
             $secLessonIds = isset($sectionLessonsMap[$sId]) ? $sectionLessonsMap[$sId] : [];
             
-            // To properly highlight the quiz, we would need to check if this quiz belongs to this section.
-            // For now we just highlight if it's the active quiz section.
             $isActiveQuizSection = ($quiz->getSectionId() === $sId);
 
             if (!empty($secLessonIds) || $isActiveQuizSection) {
@@ -713,17 +743,18 @@ class StudentLearningPathway
                 foreach ($secLessonIds as $lId) {
                     $url = add_query_arg(['course_id' => $courseId, 'lesson_id' => $lId]);
                     $canAccess = $this->accessManager->canAccessLesson($userId, $lId);
+                    $isLessonComplete = isset($quizProgressMap[$lId]) && $quizProgressMap[$lId]->getProgressPercent() >= 100;
                     
                     $html .= '<li class="wpa-lesson-item">';
                     if ($canAccess) {
                         $html .= '<a class="wpa-lesson-link" href="' . esc_url($url) . '">';
-                        $html .= '<span class="wpa-lesson-icon">📄</span>';
-                        $html .= '<span>' . esc_html(get_the_title($lId)) . '</span>';
+                        $html .= '<span class="wpa-lesson-icon" data-lesson-icon="' . esc_attr((string) $lId) . '">' . $this->getLessonIconSvg($isLessonComplete ? 'completed' : 'default') . '</span>';
+                        $html .= $this->renderSidebarLessonText($lId, (string) get_the_title($lId), false);
                         $html .= '</a>';
                     } else {
-                        $html .= '<div class="wpa-lesson-link" style="opacity: 0.5; cursor: not-allowed;">';
-                        $html .= '<span class="wpa-lesson-icon">🔒</span>';
-                        $html .= '<span>' . esc_html(get_the_title($lId)) . ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small></span>';
+                        $html .= '<div class="wpa-lesson-link is-locked">';
+                        $html .= '<span class="wpa-lesson-icon">' . $this->getLessonIconSvg('locked') . '</span>';
+                        $html .= $this->renderSidebarLessonText($lId, (string) get_the_title($lId), true);
                         $html .= '</div>';
                     }
                     $html .= '</li>';
@@ -731,10 +762,10 @@ class StudentLearningPathway
                 
                 if ($isActiveQuizSection) {
                     $html .= '<li class="wpa-lesson-item active">';
-                    $html .= '<a class="wpa-lesson-link" href="#">';
-                    $html .= '<span class="wpa-lesson-icon">📝</span>';
-                    $html .= '<span><strong>' . esc_html__('Section Quiz', 'wp-academy') . '</strong></span>';
-                    $html .= '</a>';
+                    $html .= '<div class="wpa-lesson-link" aria-current="page">';
+                    $html .= '<span class="wpa-lesson-icon">' . $this->getLessonIconSvg('quiz') . '</span>';
+                    $html .= '<span class="wpa-lesson-text"><span class="wpa-lesson-title"><strong>' . esc_html($quizTitle !== '' ? $quizTitle : __('Section Quiz', 'wp-academy')) . '</strong></span></span>';
+                    $html .= '</div>';
                     $html .= '</li>';
                 }
                 $html .= '</ul>';
@@ -803,5 +834,143 @@ class StudentLearningPathway
         $html .= '</form>';
 
         return $html;
+    }
+
+    /**
+     * @param array<int> $lessonIds
+     * @param array<int, mixed> $progressMap
+     * @return array{completed: int, total: int, percent: int}
+     */
+    private function calculateCourseProgress(array $lessonIds, array $progressMap, bool $isCourseCompleted): array
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $lessonIds)));
+        $total = count($uniqueIds);
+        if ($total === 0) {
+            return [
+                'completed' => 0,
+                'total'     => 0,
+                'percent'   => $isCourseCompleted ? 100 : 0,
+            ];
+        }
+
+        if ($isCourseCompleted) {
+            return [
+                'completed' => $total,
+                'total'     => $total,
+                'percent'   => 100,
+            ];
+        }
+
+        $completed = 0;
+        foreach ($uniqueIds as $id) {
+            if (isset($progressMap[$id]) && $progressMap[$id]->getProgressPercent() >= 100) {
+                $completed++;
+            }
+        }
+
+        return [
+            'completed' => $completed,
+            'total'     => $total,
+            'percent'   => (int) round(($completed / $total) * 100),
+        ];
+    }
+
+    /**
+     * @param array{completed: int, total: int, percent: int} $stats
+     */
+    private function renderCourseProgressBar(array $stats, int $activeLessonId, bool $isActiveLessonComplete): string
+    {
+        $completed = $stats['completed'];
+        $total = $stats['total'];
+        $percent = $stats['percent'];
+        $caption = $total > 0
+            ? sprintf(__('%1$d of %2$d lessons completed', 'wp-academy-core'), $completed, $total)
+            : __('No lessons available yet', 'wp-academy-core');
+
+        $html = '<div class="wpa-course-progress" data-wpa-course-progress'
+            . ' data-completed-count="' . esc_attr((string) $completed) . '"'
+            . ' data-total-lessons="' . esc_attr((string) $total) . '"'
+            . ($activeLessonId > 0 ? ' data-active-lesson-id="' . esc_attr((string) $activeLessonId) . '" data-lesson-completed="' . ($isActiveLessonComplete ? '1' : '0') . '"' : '')
+            . '>';
+        $html .= '<div class="wpa-progress-text">';
+        $html .= '<span>' . esc_html__('Course progress', 'wp-academy-core') . '</span>';
+        $html .= '<strong data-wpa-progress-percent>' . esc_html($percent . '%') . '</strong>';
+        $html .= '</div>';
+        $html .= '<div class="wpa-progress-bar" role="progressbar" data-wpa-course-progress-bar aria-label="' . esc_attr__('Course progress', 'wp-academy-core') . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . esc_attr((string) $percent) . '">';
+        $html .= '<div class="wpa-progress-fill" data-wpa-progress-fill style="width: ' . esc_attr((string) $percent) . '%;"></div>';
+        $html .= '</div>';
+        $html .= '<p class="wpa-progress-caption" data-wpa-progress-count>' . esc_html($caption) . '</p>';
+        $html .= '</div>';
+
+        return $html;
+    }
+
+    private function formatVideoDuration(int $seconds): string
+    {
+        if ($seconds <= 0) {
+            return '';
+        }
+
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+        $remainingSeconds = $seconds % 60;
+        $parts = [];
+
+        if ($hours > 0) {
+            $parts[] = $hours . 'h';
+        }
+        if ($minutes > 0) {
+            $parts[] = $minutes . 'm';
+        }
+        if ($remainingSeconds > 0) {
+            $parts[] = $remainingSeconds . 's';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    private function renderVideoDurationHtml(int $lessonId, string $variant = 'header'): string
+    {
+        $seconds = max(0, (int) get_post_meta($lessonId, '_wp_academy_video_duration_seconds', true));
+        $formatted = $this->formatVideoDuration($seconds);
+        if ($formatted === '') {
+            return '';
+        }
+
+        $clockSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+
+        if ($variant === 'sidebar') {
+            return '<span class="wpa-lesson-meta">' . $clockSvg . '<span>' . esc_html($formatted) . '</span></span>';
+        }
+
+        return '<p class="wpa-lesson-duration">' . $clockSvg . '<span>' . esc_html(sprintf(__('Video duration: %s', 'wp-academy-core'), $formatted)) . '</span></p>';
+    }
+
+    private function renderSidebarLessonText(int $lessonId, string $title, bool $isLocked): string
+    {
+        $label = esc_html($title);
+        if ($isLocked) {
+            $label .= ' <small>(' . esc_html__('Locked', 'wp-academy') . ')</small>';
+        }
+        $duration = $this->renderVideoDurationHtml($lessonId, 'sidebar');
+
+        return '<span class="wpa-lesson-text"><span class="wpa-lesson-title">' . $label . '</span>' . $duration . '</span>';
+    }
+
+    private function getLessonIconSvg(string $type): string
+    {
+        if ($type === 'completed') {
+            return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        if ($type === 'active') {
+            return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+        }
+        if ($type === 'locked') {
+            return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+        }
+        if ($type === 'quiz') {
+            return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+        }
+        return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
     }
 }
